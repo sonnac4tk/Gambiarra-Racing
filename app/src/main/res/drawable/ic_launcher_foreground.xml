@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- carroceria -->
+    <path android:fillColor="#FF7A1A" android:strokeColor="#1B1D22" android:strokeWidth="2.5"
+        android:pathData="M28,62 L80,62 L82,52 L70,50 L64,40 L44,40 L38,50 L28,52 Z" />
+    <!-- janela -->
+    <path android:fillColor="#9FE3FF" android:strokeColor="#1B1D22" android:strokeWidth="2"
+        android:pathData="M46,43 L62,43 L66,50 L42,50 Z" />
+    <!-- fita silver tape -->
+    <path android:fillColor="#C8CCD0" android:pathData="M50,52 L56,52 L54,62 L48,62 Z" />
+    <!-- rodas -->
+    <path android:fillColor="#1B1D22"
+        android:pathData="M40,64 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
+    <path android:fillColor="#C0392B"
+        android:pathData="M40,64 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <path android:fillColor="#1B1D22"
+        android:pathData="M70,64 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
+    <path android:fillColor="#E8E8E8"
+        android:pathData="M70,64 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+</vector>

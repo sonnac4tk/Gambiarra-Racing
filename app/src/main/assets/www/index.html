@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1d22">
+  <title>Gambiarra Racing</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- MENU -->
+  <section id="menu" class="screen active">
+    <div class="menu-wrap">
+      <div class="logo">
+        <div class="logo-top">GAMBIARRA</div>
+        <div class="logo-bottom">RACING</div>
+        <div class="tagline">Monte. Remende. Acelere.</div>
+      </div>
+      <canvas id="menuCar" class="menu-car"></canvas>
+      <div class="menu-buttons">
+        <button class="btn big primary" data-go="levels">▶ JOGAR</button>
+        <button class="btn big" data-go="garage">🔧 GARAGEM</button>
+        <div class="menu-row">
+          <button class="btn small" id="soundBtn">🔊 Som</button>
+          <button class="btn small" id="helpBtn">❓ Como jogar</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GARAGEM -->
+  <section id="garage" class="screen">
+    <header class="topbar">
+      <button class="btn icon" data-go="back">←</button>
+      <h2>Garagem</h2>
+      <div class="coins"><span class="coin-ico"></span><span class="coin-val">0</span></div>
+    </header>
+    <div class="garage-body">
+      <div class="garage-left">
+        <canvas id="garageCar" class="garage-car"></canvas>
+        <div id="statBars" class="stat-bars"></div>
+        <button class="btn primary wide" data-go="levels">▶ ESCOLHER FASE</button>
+      </div>
+      <div class="garage-right">
+        <nav id="tabs" class="tabs"></nav>
+        <div id="partList" class="part-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FASES -->
+  <section id="levels" class="screen">
+    <header class="topbar">
+      <button class="btn icon" data-go="back">←</button>
+      <h2>Escolha a pista</h2>
+      <div class="coins"><span class="coin-ico"></span><span class="coin-val">0</span></div>
+    </header>
+    <div id="levelGrid" class="level-grid"></div>
+  </section>
+
+  <!-- HUD DA CORRIDA -->
+  <section id="hud" class="screen hud">
+    <div class="hud-top">
+      <div id="hpBars" class="hp-bars"></div>
+      <div class="progress">
+        <div class="progress-track"><div id="progFill" class="progress-fill"></div><div id="progCar" class="progress-car">🚗</div></div>
+        <div id="progText" class="progress-text">0 m</div>
+      </div>
+      <div class="hud-right">
+        <div class="coins"><span class="coin-ico"></span><span id="hudCoins" class="coin-val">0</span></div>
+        <button class="btn icon" id="pauseBtn">❚❚</button>
+      </div>
+    </div>
+    <div id="warn" class="warn"></div>
+    <div class="pedals">
+      <div id="brakePedal" class="pedal brake"><span>FREIO<br><small>/ RÉ</small></span></div>
+      <div id="gasPedal" class="pedal gas"><span>ACELERA</span></div>
+    </div>
+  </section>
+
+  <!-- PAUSA -->
+  <section id="pause" class="overlay">
+    <div class="panel">
+      <h2>Pausado</h2>
+      <button class="btn big primary" id="resumeBtn">Continuar</button>
+      <button class="btn big" id="restartBtn">Reiniciar</button>
+      <button class="btn big danger" id="quitBtn">Desistir</button>
+    </div>
+  </section>
+
+  <!-- RESULTADO -->
+  <section id="result" class="overlay">
+    <div class="panel">
+      <h2 id="resTitle">Chegou!</h2>
+      <p id="resReason" class="reason"></p>
+      <div id="resRows" class="res-rows"></div>
+      <div class="res-buttons">
+        <button class="btn" id="resGarage">🔧 Garagem</button>
+        <button class="btn" id="resRetry">↻ De novo</button>
+        <button class="btn primary" id="resNext">Próxima ▶</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- AJUDA -->
+  <section id="help" class="overlay">
+    <div class="panel help">
+      <h2>Como jogar</h2>
+      <ul>
+        <li><b>Objetivo:</b> sair da <b>LARGADA</b> e chegar na <b>CHEGADA</b>, passando por subidas, descidas e obstáculos.</li>
+        <li><b>ACELERA</b> (direita) e <b>FREIO/RÉ</b> (esquerda). No ar, eles giram o carro.</li>
+        <li>Cada pancada <b>quebra um pouco</b> o carro: chassi, motor, rodas ou vidros.</li>
+        <li>Se o <b>chassi</b> ou o <b>motor</b> chegarem a zero, acabou. Capotou? Também.</li>
+        <li>Travou num obstáculo? Dê ré e <b>meta o pé</b>: dá pra quebrar, mas o carro sofre.</li>
+        <li>Junte moedas e melhore as peças na <b>Garagem</b>. Cada peça tem <b>proteção</b>, que reduz o dano.</li>
+      </ul>
+      <button class="btn big primary" id="helpClose">Bora!</button>
+    </div>
+  </section>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="js/planck.min.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/terrain.js"></script>
+  <script src="js/sim.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/save.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
