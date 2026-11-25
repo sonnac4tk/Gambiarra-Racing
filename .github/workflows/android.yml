@@ -1,23 +1,89 @@
-name: Build APK
+name: Gambiarra Racing CI
 
+# A cada push no código, o GitHub compila o APK e publica na branch "main":
+#   gambiarra-racing.apk  -> o app
+#   version.json          -> usado pelo app para avisar que existe versão nova
+#   README.md             -> link de download
 on:
   push:
-  pull_request:
+    branches-ignore:
+      - main
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-apk
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: gradle/actions/setup-gradle@v4
-      - name: Compilar APK de debug
-        run: ./gradlew assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
+
+      - name: Compilar APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon -PversionCode=${{ github.run_number }}
+
+      - name: Guardar APK como artefato
+        uses: actions/upload-artifact@v4
         with:
-          name: GambiarraRacing-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: gambiarra-racing-1.0.${{ github.run_number }}
+          path: app/build/outputs/apk/release/app-release.apk
+
+      - name: Publicar na branch main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VC: ${{ github.run_number }}
+          REPO: ${{ github.repository }}
+        run: |
+          NOTES="$(git log -1 --format=%s)"
+          mkdir dist
+          cp app/build/outputs/apk/release/app-release.apk dist/gambiarra-racing.apk
+          jq -n --argjson vc "$VC" --arg vn "1.0.$VC" \
+            --arg url "https://raw.githubusercontent.com/$REPO/main/gambiarra-racing.apk?v=$VC" \
+            --arg notes "$NOTES" \
+            '{versionCode: $vc, versionName: $vn, apkUrl: $url, notes: $notes}' > dist/version.json
+          cat > dist/README.md <<MD
+          # Gambiarra Racing 🛠️🚗
+
+          Jogo de corrida para Android: monte o seu carro com peças de ferro-velho (motor, rodas, chassi, vidros e design)
+          e leve ele da largada até a chegada, passando por subidas, descidas e obstáculos. Cada pancada quebra um pouco o carro!
+
+          ## Baixar
+
+          👉 **[Baixar o Gambiarra Racing (versão 1.0.$VC)](https://github.com/$REPO/raw/main/gambiarra-racing.apk)**
+
+          1. Abra o link acima no celular.
+          2. Toque no arquivo baixado e permita a instalação quando o Android pedir.
+
+          ## Atualizações
+
+          O app procura versões novas sempre que é aberto. Quando encontra uma, mostra **"Nova versão disponível"**,
+          baixa o APK e abre a tela de instalação do Android. Basta confirmar.
+
+          Esta branch só guarda a versão mais recente:
+
+          - \`gambiarra-racing.apk\`: o app.
+          - \`version.json\`: a versão que o app usa para saber se há atualização.
+
+          O código-fonte fica na branch \`${GITHUB_REF_NAME}\`.
+          MD
+          sed -i 's/^          //' dist/README.md
+          cd dist
+          git init -q -b main
+          git config user.name "Gambiarra CI"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Gambiarra Racing 1.0.$VC"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" main

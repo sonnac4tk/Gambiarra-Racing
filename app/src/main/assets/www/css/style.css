@@ -187,3 +187,5 @@ canvas#game { position: fixed; inset: 0; display: block; }
   .menu-wrap { flex-direction: column; }
   .hp-bars { grid-template-columns: auto 70px; }
 }
+
+.version { position: absolute; right: 12px; bottom: 8px; font-size: 12px; color: var(--muted); font-weight: 700; }

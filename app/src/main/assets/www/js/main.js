@@ -370,6 +370,8 @@
   }
   requestAnimationFrame(frame);
 
+  try { if (window.AndroidApp) $('#version').textContent = 'versão ' + window.AndroidApp.getVersion(); } catch (e) { /* navegador */ }
+
   show('menu', false);
   if (!save.races) setTimeout(() => $('#help').classList.add('active'), 400);
 

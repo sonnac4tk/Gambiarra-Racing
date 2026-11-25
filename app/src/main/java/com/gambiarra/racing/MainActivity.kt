@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.graphics.Color
 import android.os.Bundle
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -51,6 +52,10 @@ class MainActivity : ComponentActivity() {
                     assetLoader.shouldInterceptRequest(request.url)
             }
         }
+        webView.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun getVersion(): String = BuildConfig.VERSION_NAME
+        }, "AndroidApp")
         setContentView(webView)
 
         if (savedInstanceState != null) {
@@ -67,6 +72,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
         })
+
+        if (savedInstanceState == null) Updater.check(this)
     }
 
     private fun hideSystemBars() {
@@ -93,6 +100,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
+        Updater.install(this) // continua a instalação se o usuário acabou de dar a permissão
     }
 
     override fun onDestroy() {

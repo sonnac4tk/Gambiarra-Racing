@@ -45,17 +45,14 @@ app/src/main/assets/www/                                  # o jogo (HTML5 Canvas
 
 A física usa [planck.js](https://github.com/piqnt/planck.js) (licença MIT, incluída em `js/`).
 
-## Compilar o APK
+## Baixar / compilar o APK
 
-Requisitos: Android Studio (ou Android SDK + JDK 17).
+Não precisa de Android Studio: o **GitHub Actions** (`.github/workflows/android.yml`) compila o APK a cada push
+e publica na branch **`main`** os arquivos `gambiarra-racing.apk`, `version.json` e um README com o link de download.
 
-```bash
-./gradlew assembleDebug
-# APK em app/build/outputs/apk/debug/app-debug.apk
-```
-
-Ou abra a pasta no Android Studio e clique em **Run**. O GitHub Actions (`.github/workflows/android.yml`)
-também compila o APK a cada push e o disponibiliza como artefato.
+- Download direto: `https://github.com/sonnac4tk/Gambiarra-Racing/raw/main/gambiarra-racing.apk`
+- O app confere o `version.json` ao abrir e oferece a atualização automaticamente.
+- Todas as versões são assinadas com a mesma chave (`app/gambiarra-release.jks`), então instalam por cima da anterior.
 
 ## Testar no navegador
 

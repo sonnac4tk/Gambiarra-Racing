@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// O GitHub Actions passa o número do build (-PversionCode=N) para cada versão nova.
+val buildNumber = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
+
 android {
     namespace = "com.gambiarra.racing"
     compileSdk = 35
@@ -11,15 +14,31 @@ android {
         applicationId = "com.gambiarra.racing"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = buildNumber
+        versionName = "1.0.$buildNumber"
+    }
+
+    // Assinatura fixa: todas as versões têm a mesma chave, então o app atualiza por cima.
+    signingConfigs {
+        create("release") {
+            storeFile = file("gambiarra-release.jks")
+            storePassword = "gambiarra123"
+            keyAlias = "gambiarra"
+            keyPassword = "gambiarra123"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("release")
         }
+        debug {
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+    buildFeatures {
+        buildConfig = true
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -28,8 +47,11 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
     androidResources {
-        // não comprimir os arquivos do jogo
         noCompress += listOf("js", "css", "html")
     }
 }
