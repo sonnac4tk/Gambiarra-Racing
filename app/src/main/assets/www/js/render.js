@@ -752,6 +752,7 @@
       for (let f = 1; f <= 8; f++) loadImage('img/moedas/moeda_' + f + '.png');
       loadImage('img/cenarios/fase_' + race.level.def.id + '.jpg');
       loadImage('img/chao/fase_' + race.level.def.id + '.jpg');
+      loadImage('img/placas/largada.png'); loadImage('img/placas/chegada.png');
       this.anims = [];
       const p = race.chassis.getPosition();
       this.cam.x = p.x + 4; this.cam.y = p.y + 1.5;
@@ -1100,6 +1101,8 @@
 
     _flag(x, y, finish) {
       const ctx = this.ctx;
+      const img = loadImage('img/placas/' + (finish ? 'chegada' : 'largada') + '.png');
+      if (img) { const w = 4.6; drawSprite(ctx, img, x + 2, y - 0.15, w, w * img.height / img.width); return; }
       ctx.fillStyle = '#555'; ctx.fillRect(x - 0.05, y, 0.1, 4.2);
       ctx.fillRect(x + 3.95, y, 0.1, 4.2);
       if (finish) {
@@ -1113,6 +1116,7 @@
       }
     }
     _signText(x, y, text) {
+      if (loadImage('img/placas/' + (text === 'CHEGADA' ? 'chegada' : 'largada') + '.png')) return; // a imagem já tem o texto
       const [sx, sy] = this.toScreen(x + 2, y + 3.75);
       if (sx < -200 || sx > this.W + 200) return;
       const ctx = this.ctx, fs = Math.round(this.ppm * 0.55);
