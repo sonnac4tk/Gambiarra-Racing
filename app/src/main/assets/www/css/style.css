@@ -192,3 +192,7 @@ canvas#game { position: fixed; inset: 0; display: block; }
 .part .pimg { width: 72px; height: 72px; flex: none; object-fit: contain; border-radius: 10px;
   background: radial-gradient(circle at 50% 40%, #4a505b, #2a2e35 70%); padding: 4px; }
 @media (max-height: 420px) { .part .pimg { width: 58px; height: 58px; } }
+.pilot { width: 56px; height: 70px; object-fit: cover; object-position: 50% 20%; border-radius: 10px; border: 2px solid rgba(255,255,255,0.55);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.4); background: #333; transition: transform 0.15s; }
+.pilot.shake { animation: pilotShake 0.35s; }
+@keyframes pilotShake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-4px) rotate(-3deg); } 75% { transform: translateX(4px) rotate(3deg); } }

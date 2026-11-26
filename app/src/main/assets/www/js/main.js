@@ -192,6 +192,7 @@
     renderer.reset(state.race);
     GR.Audio.init(); GR.Audio.resume(); GR.Audio.startEngine();
     $('#hudCoins').textContent = '0';
+    setPilot('normal');
     setWarn('');
     save.races++; GR.Save.save();
   }
@@ -329,6 +330,22 @@
     back(); return true;
   };
 
+  // ---------------- retrato do piloto ----------------
+  const pilot = { cur: 'normal', t: 0 };
+  ['susto', 'festa'].forEach(n => { const i = new Image(); i.src = 'img/piloto/' + n + '.jpg'; });
+  function setPilot(face, secs) {
+    const el = $('#pilot');
+    if (!el) return;
+    pilot.t = secs || 0;
+    if (pilot.cur !== face) { pilot.cur = face; el.src = 'img/piloto/' + face + '.jpg'; }
+    if (face === 'susto') { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+  }
+  function tickPilot(dt, race) {
+    if (race.state === 'won') { if (pilot.cur !== 'festa') setPilot('festa'); return; }
+    if (race.state === 'lost') { if (pilot.cur !== 'susto') setPilot('susto'); return; }
+    if (pilot.t > 0) { pilot.t -= dt; if (pilot.t <= 0) setPilot('normal'); }
+  }
+
   // ---------------- loop ----------------
   const DT = 1 / 60;
   let acc = 0, last = performance.now();
@@ -351,6 +368,7 @@
         const evs = race.events.splice(0);
         renderer.handleEvents(race, evs);
         for (const e of evs) {
+          if (e.type === 'hit' && e.dmg >= 6) setPilot('susto', 0.9);
           if (e.type === 'hit') { if (e.part === 'vidros') GR.Audio.glass(); else GR.Audio.crash(Math.min(1, e.dmg / 40)); if (navigator.vibrate) navigator.vibrate(Math.min(80, 10 + e.dmg * 2)); }
           else if (e.type === 'smash') GR.Audio.smash();
           else if (e.type === 'coin') GR.Audio.coin();
@@ -360,6 +378,7 @@
     if (steps === 5) acc = 0;
     renderer.draw(race, dt);
     updateHud(race);
+    tickPilot(dt, race);
     if (race.state === 'running') {
       const w = race.wheels[0].body.getAngularVelocity();
       GR.Audio.updateEngine(Math.min(60, Math.abs(w)), race.input.gas ? 1 : race.input.brake ? 0.5 : 0);

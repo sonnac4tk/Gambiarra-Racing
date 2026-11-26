@@ -751,6 +751,7 @@
       this.smokeT = 0; this.dustT = 0;
       for (let f = 1; f <= 8; f++) loadImage('img/moedas/moeda_' + f + '.png');
       loadImage('img/cenarios/fase_' + race.level.def.id + '.jpg');
+      loadImage('img/chao/fase_' + race.level.def.id + '.jpg');
       this.anims = [];
       const p = race.chassis.getPosition();
       this.cam.x = p.x + 4; this.cam.y = p.y + 1.5;
@@ -869,12 +870,21 @@
       for (let i = i0; i <= i1; i++) ctx.lineTo(pts[i].x, pts[i].y);
       ctx.lineTo(pts[i1].x, yBottom);
       ctx.closePath();
-      const gg = ctx.createLinearGradient(0, camY + 3, 0, yBottom);
-      gg.addColorStop(0, th.ground); gg.addColorStop(1, shade(th.ground, -0.5));
-      ctx.fillStyle = gg; ctx.fill();
+      const tex = this._groundPattern(lv.def.id);
+      if (tex) {
+        // chão com a textura da fase, escurecendo com a profundidade
+        ctx.fillStyle = tex; ctx.fill();
+        const sh = ctx.createLinearGradient(0, camY + 2, 0, yBottom);
+        sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.6)');
+        ctx.fillStyle = sh; ctx.fill();
+      } else {
+        const gg = ctx.createLinearGradient(0, camY + 3, 0, yBottom);
+        gg.addColorStop(0, th.ground); gg.addColorStop(1, shade(th.ground, -0.5));
+        ctx.fillStyle = gg; ctx.fill();
+      }
       // pedrinhas
       ctx.fillStyle = 'rgba(0,0,0,0.18)';
-      for (let i = i0; i <= i1; i++) {
+      for (let i = i0; i <= i1 && !tex; i++) {
         const p = pts[i];
         const r1 = ((i * 9301 + 49297) % 233280) / 233280;
         ctx.beginPath(); ctx.arc(p.x + r1, p.y - 0.6 - r1 * 1.5, 0.06 + r1 * 0.08, 0, TAU); ctx.fill();
@@ -1036,6 +1046,18 @@
       this._signText(lv.finishX, lv.heightAt(lv.finishX), 'CHEGADA');
     }
 
+    // textura do chão da fase (o quadro de 512 px cobre 4 m)
+    _groundPattern(fase) {
+      const img = loadImage('img/chao/fase_' + fase + '.jpg');
+      if (!img) return null;
+      if (this._gpCache && this._gpCache.img === img) return this._gpCache.pat;
+      const pat = this.ctx.createPattern(img, 'repeat');
+      if (!pat || !pat.setTransform || typeof DOMMatrix === 'undefined') return null;
+      pat.setTransform(new DOMMatrix().scale(4 / img.width));
+      this._gpCache = { img, pat };
+      return pat;
+    }
+
     // desenha o fundo da fase repetido na horizontal (cópia espelhada para emendar sem costura)
     _drawBackdrop(fase, camX, camY) {
       const img = loadImage('img/cenarios/fase_' + fase + '.jpg');
@@ -1102,7 +1124,7 @@
   }
 
   // altura do horizonte em cada imagem de fundo (fração a partir do topo)
-  const BG_HORIZON = { 1: 0.56, 2: 0.55, 3: 0.68, 4: 0.6, 5: 0.62, 6: 0.55 };
+  const BG_HORIZON = { 1: 0.56, 2: 0.55, 3: 0.68, 4: 0.6, 5: 0.62, 6: 0.55, 7: 0.62 };
 
   const PART_LABEL = { chassi: 'Chassi', motor: 'Motor', rodas: 'Rodas', vidros: 'Vidros' };
   const BROKEN_TEXT = { chassi: 'CHASSI DETONADO!', motor: 'MOTOR FUNDIU!', rodas: 'PNEUS FURADOS!', vidros: 'VIDRO ESTILHAÇADO!' };
