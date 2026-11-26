@@ -219,12 +219,19 @@ def main():
                     ok = True
                     break
                 except urllib.error.HTTPError as e:
-                    msg = e.read().decode(errors="replace")[:300]
-                    if e.code == 404 and len(modelos) > 1:
-                        print(f"  modelo {modelos[0]} indisponível, tentando {modelos[1]}")
+                    msg = e.read().decode(errors="replace")
+                    if e.code in (404, 429) and len(modelos) > 1:
+                        motivo = "indisponível" if e.code == 404 else "sem cota"
+                        print(f"  modelo {modelos[0]} {motivo}, tentando {modelos[1]}")
                         modelos.pop(0)
                         continue
-                    print(f"  erro HTTP {e.code} em {cat}/{pid}: {msg}")
+                    if e.code == 429:
+                        print("\nERRO: o Gemini recusou por COTA (429) em todos os modelos de imagem.")
+                        print("Normalmente a chave está no plano gratuito, que não inclui geração de imagens.")
+                        print("Ative o faturamento em https://aistudio.google.com (Plano / Billing) e rode de novo.")
+                        print("Detalhe do Google:\n" + msg[:1500])
+                        return 3
+                    print(f"  erro HTTP {e.code} em {cat}/{pid}: {msg[:600]}")
                     time.sleep(10 * (tentativa + 1))
                 except Exception as e:  # noqa: BLE001
                     print(f"  erro em {cat}/{pid}: {e}")
