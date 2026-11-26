@@ -750,6 +750,7 @@
       for (let f = 1; f <= 8; f++) for (const n of ['explosao', 'faisca', 'fumaca', 'fogo', 'poeira', 'brilho']) loadImage('img/efeitos/' + n + '_' + f + '.png');
       this.smokeT = 0; this.dustT = 0;
       for (let f = 1; f <= 8; f++) loadImage('img/moedas/moeda_' + f + '.png');
+      loadImage('img/cenarios/fase_' + race.level.def.id + '.jpg');
       this.anims = [];
       const p = race.chassis.getPosition();
       this.cam.x = p.x + 4; this.cam.y = p.y + 1.5;
@@ -838,7 +839,10 @@
       const camX = this.cam.x + sx, camY = this.cam.y + sy;
       const ppm = this.ppm;
 
-      // céu
+      // fundo da fase (imagem do Gemini, com parallax); se não houver, céu desenhado
+      if (this._drawBackdrop(lv.def.id, camX, camY)) {
+        // nada: a imagem já cobre o céu e a paisagem
+      } else {
       const sky = ctx.createLinearGradient(0, 0, 0, H);
       sky.addColorStop(0, th.sky1); sky.addColorStop(1, th.sky2);
       ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
@@ -847,6 +851,7 @@
       // montanhas ao fundo (parallax)
       this._hills(th.hill, 0.2, 0.55, 0.5, camX, 0.6);
       this._hills(shade(th.hill, -0.15), 0.4, 0.7, 0.9, camX, 1);
+      }
 
       ctx.save();
       ctx.translate(W / 2, H / 2);
@@ -1029,6 +1034,33 @@
       // textos das placas
       this._signText(0, lv.heightAt(0), 'LARGADA');
       this._signText(lv.finishX, lv.heightAt(lv.finishX), 'CHEGADA');
+    }
+
+    // desenha o fundo da fase repetido na horizontal (cópia espelhada para emendar sem costura)
+    _drawBackdrop(fase, camX, camY) {
+      const img = loadImage('img/cenarios/fase_' + fase + '.jpg');
+      if (!img) return false;
+      if (!this._bdCache || this._bdCache.img !== img) {
+        const cv = document.createElement('canvas');
+        cv.width = img.width * 2; cv.height = img.height;
+        const x = cv.getContext('2d');
+        x.drawImage(img, 0, 0);
+        x.save(); x.translate(img.width * 2, 0); x.scale(-1, 1); x.drawImage(img, 0, 0); x.restore();
+        let base = '#6f8a52';
+        try { const d = x.getImageData(Math.floor(img.width / 2), img.height - 2, 1, 1).data; base = 'rgb(' + d[0] + ',' + d[1] + ',' + d[2] + ')'; } catch (e) { /* sem acesso aos pixels */ }
+        this._bdCache = { img, cv, base };
+      }
+      const ctx = this.ctx, W = this.W, H = this.H, cv = this._bdCache.cv;
+      const s = (H * 1.2) / cv.height;
+      const tw = cv.width * s, th = cv.height * s;
+      // horizonte da imagem (~55%) fica um pouco acima do meio da tela; sobe/desce bem pouco com a câmera
+      const top = H * 0.45 - th * 0.55 + Math.max(-H * 0.1, Math.min(H * 0.1, camY * this.ppm * 0.04));
+      let off = -((camX * this.ppm * 0.12) % tw);
+      if (off > 0) off -= tw;
+      ctx.fillStyle = this._bdCache.base;
+      ctx.fillRect(0, top + th - 2, W, H);
+      for (let x = off; x < W; x += tw) ctx.drawImage(cv, x, top, tw, th);
+      return true;
     }
 
     _hills(color, parallax, base, amp, camX, freq) {
