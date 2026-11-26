@@ -1124,7 +1124,7 @@
   }
 
   // altura do horizonte em cada imagem de fundo (fração a partir do topo)
-  const BG_HORIZON = { 1: 0.56, 2: 0.55, 3: 0.68, 4: 0.6, 5: 0.62, 6: 0.55, 7: 0.62 };
+  const BG_HORIZON = { 1: 0.56, 2: 0.55, 3: 0.68, 4: 0.6, 5: 0.62, 6: 0.55, 7: 0.62, 8: 0.52 };
 
   const PART_LABEL = { chassi: 'Chassi', motor: 'Motor', rodas: 'Rodas', vidros: 'Vidros' };
   const BROKEN_TEXT = { chassi: 'CHASSI DETONADO!', motor: 'MOTOR FUNDIU!', rodas: 'PNEUS FURADOS!', vidros: 'VIDRO ESTILHAÇADO!' };
