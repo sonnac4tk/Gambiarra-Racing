@@ -130,7 +130,8 @@
       else if (owned) act = `<button class="btn" data-equip="${p.id}">Equipar</button>`;
       else act = `<button class="btn primary" data-buy="${p.id}" ${save.coins < p.price ? 'disabled' : ''}><span class="coin-ico" style="display:inline-block;width:12px;height:12px;vertical-align:-1px"></span> ${fmt(p.price)}</button>` +
         (save.coins < p.price ? `<span class="lock-note">faltam ${fmt(p.price - save.coins)}</span>` : '');
-      return `<div class="part ${isEq ? 'equipped' : ''}"><div class="pinfo"><div class="pname">${p.name}</div><div class="pdesc">${p.desc}</div><div class="pstats">${lines}</div></div><div class="pact">${act}</div></div>`;
+      const img = `<img class="pimg" src="img/pecas/${cat}/${p.id}.png" alt="" onerror="this.remove()">`;
+      return `<div class="part ${isEq ? 'equipped' : ''}">${img}<div class="pinfo"><div class="pname">${p.name}</div><div class="pdesc">${p.desc}</div><div class="pstats">${lines}</div></div><div class="pact">${act}</div></div>`;
     }).join('');
     $$('#partList [data-equip]').forEach(b => b.addEventListener('click', () => {
       save.equipped[cat] = b.dataset.equip; GR.Save.save(); GR.Audio.click(); renderGarage();

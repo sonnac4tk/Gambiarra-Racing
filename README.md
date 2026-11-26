@@ -62,3 +62,17 @@ O jogo inteiro roda num navegador comum:
 cd app/src/main/assets/www && python3 -m http.server 8000
 # abra http://localhost:8000
 ```
+
+## Imagens realistas com o Gemini
+
+O script `tools/gerar_imagens.py` gera fotos realistas de cada peça com o Gemini (Nano Banana), tira o fundo
+e salva em `app/src/main/assets/www/img/pecas/<categoria>/<id>.png`. A garagem mostra a foto quando ela existe.
+
+**Pelo GitHub (sem instalar nada):**
+1. Pegue uma chave em https://aistudio.google.com/apikey.
+2. No repositório: *Settings → Secrets and variables → Actions → New repository secret*,
+   nome `GEMINI_API_KEY`, valor = a chave.
+3. Aba *Actions → Gerar imagens com Gemini → Run workflow*. Escolha a categoria (ou "todas").
+   As imagens são salvas no repositório e uma nova versão do APK é compilada sozinha.
+
+**Manual:** os prompts de cada peça estão em `tools/prompts-pecas.md` para colar no app do Gemini.

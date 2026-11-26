@@ -1,0 +1,80 @@
+name: Gerar imagens com Gemini
+
+# Rode pela aba Actions -> "Gerar imagens com Gemini" -> Run workflow.
+# Precisa do segredo GEMINI_API_KEY (Settings -> Secrets and variables -> Actions).
+on:
+  workflow_dispatch:
+    inputs:
+      categoria:
+        description: 'Categoria'
+        type: choice
+        options: [todas, motor, rodas, chassi, vidros, design]
+        default: todas
+      peca:
+        description: 'Só uma peça (id, ex.: v8). Deixe vazio para todas.'
+        required: false
+        default: ''
+      refazer:
+        description: 'Gerar de novo as que já existem'
+        type: boolean
+        default: false
+      modelo:
+        description: 'Modelo do Gemini (vazio = automático)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: gerar-imagens
+  cancel-in-progress: false
+
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar Pillow
+        run: pip install pillow
+
+      - name: Gerar imagens
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CATEGORIA: ${{ inputs.categoria }}
+          PECA: ${{ inputs.peca }}
+          REFAZER: ${{ inputs.refazer }}
+          MODELO: ${{ inputs.modelo }}
+        run: |
+          ARGS="--cat $CATEGORIA"
+          [ -n "$PECA" ] && ARGS="$ARGS --id $PECA"
+          [ "$REFAZER" = "true" ] && ARGS="$ARGS --refazer"
+          [ -n "$MODELO" ] && ARGS="$ARGS --modelo $MODELO"
+          python3 tools/gerar_imagens.py $ARGS
+
+      - name: Salvar imagens no repositório
+        id: salvar
+        run: |
+          git config user.name "Gambiarra CI"
+          git config user.email "actions@users.noreply.github.com"
+          git add app/src/main/assets/www/img tools/prompts-pecas.md
+          if git diff --cached --quiet; then
+            echo "Nenhuma imagem nova."
+            echo "mudou=nao" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "Imagens das peças geradas pelo Gemini (${{ inputs.categoria }})"
+            git push
+            echo "mudou=sim" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compilar nova versão do APK
+        if: steps.salvar.outputs.mudou == 'sim'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run android.yml --ref "${GITHUB_REF_NAME}" -R "${GITHUB_REPOSITORY}"
