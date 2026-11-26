@@ -72,12 +72,34 @@ def achar_pecas(img, limiar=225, reducao=2, dilatar=1, min_area=800):
     return out
 
 
+def abrir_furos(png_bytes, limiar=228):
+    """Deixa transparente o branco que ficou preso dentro da peça (vãos entre raios, furos)."""
+    from PIL import Image, ImageFilter
+    img = Image.open(io.BytesIO(png_bytes)).convert("RGBA")
+    px = img.load()
+    mask = Image.new("L", img.size, 255)
+    mp = mask.load()
+    for y in range(img.height):
+        for x in range(img.width):
+            r, g, b, al = px[x, y]
+            if r > limiar and g > limiar and b > limiar and max(r, g, b) - min(r, g, b) < 18:
+                mp[x, y] = 0
+    mask = mask.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
+    alpha = img.getchannel("A")
+    from PIL import ImageChops
+    img.putalpha(ImageChops.multiply(alpha, mask))
+    out = io.BytesIO()
+    img.save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("arquivo")
     ap.add_argument("categoria", choices=list(PECAS))
     ap.add_argument("--ids", help="ids na ordem das peças da folha (padrão: ordem do catálogo)")
     ap.add_argument("--pular", default="", help="posições a ignorar, ex.: 4 ou 4,7 (começa em 1)")
+    ap.add_argument("--furos", default="", help="ids que têm buracos (ex.: raios de roda): o branco de dentro também vira transparente")
     ap.add_argument("--mostrar", action="store_true", help="só mostra as peças encontradas")
     a = ap.parse_args()
     from PIL import Image
@@ -102,8 +124,11 @@ def main():
         borda.save(buf, "PNG")
         destino = os.path.join(OUT_DIR, a.categoria, pid + ".png")
         os.makedirs(os.path.dirname(destino), exist_ok=True)
+        dados = tirar_fundo(buf.getvalue())
+        if pid in a.furos.split(","):
+            dados = abrir_furos(dados)
         with open(destino, "wb") as f:
-            f.write(tirar_fundo(buf.getvalue()))
+            f.write(dados)
         print("  salvo:", os.path.relpath(destino))
 
 
