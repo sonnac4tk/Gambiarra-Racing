@@ -100,6 +100,8 @@ def main():
     ap.add_argument("--ids", help="ids na ordem das peças da folha (padrão: ordem do catálogo)")
     ap.add_argument("--pular", default="", help="posições a ignorar, ex.: 4 ou 4,7 (começa em 1)")
     ap.add_argument("--furos", default="", help="ids que têm buracos (ex.: raios de roda): o branco de dentro também vira transparente")
+    ap.add_argument("--limiar-furos", dest="limiar_furos", type=int, default=228)
+    ap.add_argument("--espelhar", default="", help="ids para virar horizontalmente (ex.: frente virada para o lado errado)")
     ap.add_argument("--mostrar", action="store_true", help="só mostra as peças encontradas")
     a = ap.parse_args()
     from PIL import Image
@@ -126,7 +128,12 @@ def main():
         os.makedirs(os.path.dirname(destino), exist_ok=True)
         dados = tirar_fundo(buf.getvalue())
         if pid in a.furos.split(","):
-            dados = abrir_furos(dados)
+            dados = abrir_furos(dados, a.limiar_furos)
+        if pid in a.espelhar.split(","):
+            im2 = Image.open(io.BytesIO(dados)).transpose(Image.FLIP_LEFT_RIGHT)
+            o = io.BytesIO()
+            im2.save(o, "PNG", optimize=True)
+            dados = o.getvalue()
         with open(destino, "wb") as f:
             f.write(dados)
         print("  salvo:", os.path.relpath(destino))
