@@ -114,7 +114,7 @@ def abrir_furos(png_bytes, limiar=228, area_min=0.0):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("arquivo")
-    ap.add_argument("categoria", choices=list(PECAS))
+    ap.add_argument("categoria", help="motor, rodas, chassi, vidros, design ou outra pasta (ex.: obstaculos, com --ids)")
     ap.add_argument("--ids", help="ids na ordem das peças da folha (padrão: ordem do catálogo)")
     ap.add_argument("--pular", default="", help="posições a ignorar, ex.: 4 ou 4,7 (começa em 1)")
     ap.add_argument("--furos", default="", help="ids que têm buracos (ex.: raios de roda): o branco de dentro também vira transparente")
@@ -133,6 +133,8 @@ def main():
     if a.mostrar:
         return
     caixas = [b for i, b in enumerate(caixas, 1) if i not in pular]
+    if not a.ids and a.categoria not in PECAS:
+        sys.exit("para a categoria '%s' informe os nomes com --ids" % a.categoria)
     ids = a.ids.split(",") if a.ids else list(PECAS[a.categoria])
     if len(caixas) != len(ids):
         print(f"\nATENÇÃO: achei {len(caixas)} peças mas a categoria tem {len(ids)}. Use --pular ou --ids.")
@@ -143,7 +145,8 @@ def main():
         borda.paste(crop, (8, 8))
         buf = io.BytesIO()
         borda.save(buf, "PNG")
-        destino = os.path.join(OUT_DIR, a.categoria, pid + ".png")
+        pasta = OUT_DIR if a.categoria in PECAS else os.path.join(os.path.dirname(OUT_DIR), a.categoria)
+        destino = os.path.join(pasta, a.categoria, pid + ".png") if a.categoria in PECAS else os.path.join(pasta, pid + ".png")
         os.makedirs(os.path.dirname(destino), exist_ok=True)
         dados = tirar_fundo(buf.getvalue())
         if pid in a.furos.split(","):
