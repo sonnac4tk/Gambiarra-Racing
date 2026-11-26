@@ -18,6 +18,7 @@
     smashK: 9,             // impulso -> dano no obstáculo
     smashMin: 4,
     flipTime: 3,
+    comAboveAxle: 0.2,
     wheelieAngle: 0.55,
     wheelieAssist: 9
   };
@@ -28,6 +29,7 @@
     const hl = c.len / 2, h = c.h;
     const tierM = GR.PARTS.motor.indexOf(m);
     const mw = 0.42 + tierM * 0.05, mh = 0.24 + tierM * 0.03;
+    if (c.sprite) return spriteGeometry(stats, mw, mh);
     const cabH = c.cabin;
     let cabin;
     switch (c.style) {
@@ -40,6 +42,30 @@
     const wx = hl - Math.max(0.28, r.radius * 0.55);
     const wy = -h / 2 - 0.12;
     return { hl, h, cabin, motor: { x: motorPos.x, y: motorPos.y, w: mw, h: mh }, wheels: [{ x: -wx, y: wy }, { x: wx, y: wy }], r: r.radius };
+  }
+
+  // Geometria a partir da imagem do chassi (posições medidas em frações da imagem).
+  function spriteGeometry(stats, mw, mh) {
+    const c = stats.chassi, sp = c.sprite;
+    const Wm = c.len * 1.12, Hm = Wm / sp.ar;
+    const yc = (sp.band[0] + sp.band[1]) / 2;           // centro da faixa da carroceria
+    const X = (fx) => (fx - 0.5) * Wm;
+    const Y = (fy) => (yc - fy) * Hm;
+    const hl = c.len / 2;
+    const h = (sp.band[1] - sp.band[0]) * Hm;
+    const top = Y(sp.cab[2]);
+    const x0 = X(sp.cab[0]), x1 = X(sp.cab[1]);
+    const inset = Math.min(0.15, (x1 - x0) * 0.12);
+    const cabin = [[x0, h / 2], [x1, h / 2], [x1 - inset, Math.max(h / 2 + 0.15, top)], [x0 + inset, Math.max(h / 2 + 0.15, top)]];
+    const hood = { x: X(sp.hood[0]), y: Y(sp.hood[1]) };
+    let mx = hood.x;
+    if (mx + mw / 2 > Wm / 2) mx = Wm / 2 - mw / 2;      // não deixa o motor sair da frente
+    return {
+      hl, h, cabin, r: stats.rodas.radius,
+      motor: { x: mx, y: hood.y + mh / 2, w: mw, h: mh },
+      wheels: sp.wheels.map(w => ({ x: X(w[0]), y: Y(w[1]) })),
+      sprite: { x: -Wm / 2, top: Y(0), w: Wm, h: Hm, windows: sp.windows, paint: sp.paint }
+    };
   }
 
   // resistência de cada obstáculo (quebrável batendo com o carro)
@@ -190,16 +216,27 @@
       const chassis = w.createBody({ type: 'dynamic', position: Vec2(0, startY), angularDamping: 0.15 });
       const baseArea = g.hl * 2 * g.h;
       chassis.createFixture(pl.Box(g.hl, g.h / 2), {
-        density: s.chassi.mass / baseArea, friction: 0.5, userData: { kind: 'car', part: 'chassi' }
+        density: s.chassi.mass / baseArea, friction: 0.5, filterGroupIndex: -1, userData: { kind: 'car', part: 'chassi' }
       });
       const cabArea = polyArea(g.cabin);
       chassis.createFixture(pl.Polygon(g.cabin.map(p => Vec2(p[0], p[1]))), {
-        density: Math.max(0.02, s.vidros.mass) / cabArea, friction: 0.4, userData: { kind: 'car', part: 'vidros' }
+        density: Math.max(0.02, s.vidros.mass) / cabArea, friction: 0.4, filterGroupIndex: -1, userData: { kind: 'car', part: 'vidros' }
       });
       const mg = g.motor;
       chassis.createFixture(pl.Box(mg.w / 2, mg.h / 2, Vec2(mg.x, mg.y), 0), {
-        density: s.motor.mass / (mg.w * mg.h), friction: 0.4, userData: { kind: 'car', part: 'motor' }
+        density: s.motor.mass / (mg.w * mg.h), friction: 0.4, filterGroupIndex: -1, userData: { kind: 'car', part: 'motor' }
       });
+      // centro de gravidade baixo (perto dos eixos) para o carro não capotar à toa
+      const md = { mass: 0, center: Vec2(0, 0), I: 0 };
+      chassis.getMassData(md);
+      const axleY = Math.max(g.wheels[0].y, g.wheels[1].y);
+      const cy = Math.min(md.center.y, axleY + TUNE.comAboveAxle);
+      if (cy < md.center.y) {
+        const Icom = md.I - md.mass * Vec2.dot(md.center, md.center);
+        md.center = Vec2(md.center.x, cy);
+        md.I = Icom + md.mass * Vec2.dot(md.center, md.center);
+        chassis.setMassData(md);
+      }
       this.chassis = chassis;
 
       this.wheels = [];
@@ -209,7 +246,7 @@
         const pos = Vec2(wp.x, startY + wp.y);
         const wb = w.createBody({ type: 'dynamic', position: pos, angularDamping: 0.4 });
         const fx = wb.createFixture(pl.Circle(g.r), {
-          density: s.rodas.mass / wheelArea, friction: s.grip, restitution: 0.05, userData: { kind: 'car', part: 'rodas' }
+          density: s.rodas.mass / wheelArea, friction: s.grip, restitution: 0.05, filterGroupIndex: -1, userData: { kind: 'car', part: 'rodas' }
         });
         const j = w.createJoint(pl.WheelJoint({
           motorSpeed: 0, maxMotorTorque: 0, enableMotor: true,

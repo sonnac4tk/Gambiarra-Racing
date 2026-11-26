@@ -72,22 +72,40 @@ def achar_pecas(img, limiar=225, reducao=2, dilatar=1, min_area=800):
     return out
 
 
-def abrir_furos(png_bytes, limiar=228):
-    """Deixa transparente o branco que ficou preso dentro da peça (vãos entre raios, furos)."""
-    from PIL import Image, ImageFilter
+def abrir_furos(png_bytes, limiar=228, area_min=0.0):
+    """Deixa transparente o branco preso dentro da peça (vãos entre raios, janelas).
+    area_min: só abre regiões brancas maiores que essa fração da imagem (protege reflexos)."""
+    from PIL import Image, ImageChops, ImageFilter
     img = Image.open(io.BytesIO(png_bytes)).convert("RGBA")
+    W, H = img.size
     px = img.load()
+    branco = [[False] * W for _ in range(H)]
+    for y in range(H):
+        for x in range(W):
+            r, g, b, al = px[x, y]
+            branco[y][x] = al > 0 and r > limiar and g > limiar and b > limiar and max(r, g, b) - min(r, g, b) < 18
     mask = Image.new("L", img.size, 255)
     mp = mask.load()
-    for y in range(img.height):
-        for x in range(img.width):
-            r, g, b, al = px[x, y]
-            if r > limiar and g > limiar and b > limiar and max(r, g, b) - min(r, g, b) < 18:
-                mp[x, y] = 0
+    visto = [[False] * W for _ in range(H)]
+    minimo = area_min * W * H
+    for y in range(H):
+        for x in range(W):
+            if branco[y][x] and not visto[y][x]:
+                q = collections.deque([(x, y)])
+                visto[y][x] = True
+                regiao = []
+                while q:
+                    cx, cy = q.popleft()
+                    regiao.append((cx, cy))
+                    for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                        if 0 <= nx < W and 0 <= ny < H and branco[ny][nx] and not visto[ny][nx]:
+                            visto[ny][nx] = True
+                            q.append((nx, ny))
+                if len(regiao) >= minimo:
+                    for cx, cy in regiao:
+                        mp[cx, cy] = 0
     mask = mask.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
-    alpha = img.getchannel("A")
-    from PIL import ImageChops
-    img.putalpha(ImageChops.multiply(alpha, mask))
+    img.putalpha(ImageChops.multiply(img.getchannel("A"), mask))
     out = io.BytesIO()
     img.save(out, "PNG", optimize=True)
     return out.getvalue()
@@ -101,6 +119,7 @@ def main():
     ap.add_argument("--pular", default="", help="posições a ignorar, ex.: 4 ou 4,7 (começa em 1)")
     ap.add_argument("--furos", default="", help="ids que têm buracos (ex.: raios de roda): o branco de dentro também vira transparente")
     ap.add_argument("--limiar-furos", dest="limiar_furos", type=int, default=228)
+    ap.add_argument("--area-furos", dest="area_furos", type=float, default=0.0)
     ap.add_argument("--espelhar", default="", help="ids para virar horizontalmente (ex.: frente virada para o lado errado)")
     ap.add_argument("--mostrar", action="store_true", help="só mostra as peças encontradas")
     a = ap.parse_args()
@@ -128,7 +147,7 @@ def main():
         os.makedirs(os.path.dirname(destino), exist_ok=True)
         dados = tirar_fundo(buf.getvalue())
         if pid in a.furos.split(","):
-            dados = abrir_furos(dados, a.limiar_furos)
+            dados = abrir_furos(dados, a.limiar_furos, a.area_furos)
         if pid in a.espelhar.split(","):
             im2 = Image.open(io.BytesIO(dados)).transpose(Image.FLIP_LEFT_RIGHT)
             o = io.BytesIO()

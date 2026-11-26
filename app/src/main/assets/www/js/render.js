@@ -301,9 +301,9 @@
     ctx.restore();
   }
 
-  function drawDriver(ctx, geo) {
+  function drawDriver(ctx, geo, along) {
     const c = geo.cabin;
-    const cx = (c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4;
+    const cx = along === undefined ? (c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4 : c[0][0] + (c[1][0] - c[0][0]) * along;
     const top = c[2][1];
     const hr = Math.min(0.14, (top - c[0][1]) * 0.28);
     const hy = top - hr * 1.6;
@@ -364,6 +364,127 @@
     }
   }
 
+  // ---------- carro com imagens ----------
+  const PAINT_MODES = {
+    tape: { base: 'color', ba: 0.7, dec: 'source-over', da: 1 },
+    solid: { base: 'color', ba: 0.85, dec: 'source-over', da: 0.45 },
+    flames: { base: 'multiply', color: '#262626', ba: 0.85, dec: 'source-over', da: 0.95 },
+    camo: { base: 'color', ba: 0.75, dec: 'color', da: 0.8 },
+    chrome: { base: 'color', color: '#9aa4ad', ba: 0.95, dec: 'overlay', da: 0.6 },
+    rainbow: { base: null, dec: 'color', da: 0.85 }
+  };
+  const PAINTED = {};
+  function masked(img, draw) {
+    const cv = document.createElement('canvas');
+    cv.width = img.width; cv.height = img.height;
+    const x = cv.getContext('2d');
+    draw(x, cv.width, cv.height);
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.globalCompositeOperation = 'destination-in';
+    x.drawImage(img, 0, 0);
+    return cv;
+  }
+  // chassi com a pintura (design) aplicada por cima, preservando ferrugem e detalhes
+  function paintedChassis(c, d, strength) {
+    const img = partImage('chassi', c.id);
+    if (!img) return null;
+    const key = c.id + '|' + d.id;
+    if (PAINTED[key]) return PAINTED[key];
+    const cv = document.createElement('canvas');
+    cv.width = img.width; cv.height = img.height;
+    const x = cv.getContext('2d');
+    x.drawImage(img, 0, 0);
+    const mode = PAINT_MODES[d.pattern];
+    if (mode) {
+      const k = strength === undefined ? 1 : strength;
+      if (mode.base) {
+        const base = masked(img, (bx, W, H) => { bx.fillStyle = mode.color || d.body; bx.fillRect(0, 0, W, H); });
+        x.globalCompositeOperation = mode.base; x.globalAlpha = mode.ba * k;
+        x.drawImage(base, 0, 0);
+      }
+      const dec = masked(img, (dx, W, H) => {
+        const sc = W / 3.2; dx.scale(sc, sc);
+        fillPattern(dx, Object.assign({}, d, { body: 'rgba(0,0,0,0)' }), 0, 0, W / sc, H / sc, 7);
+      });
+      x.globalCompositeOperation = mode.dec; x.globalAlpha = mode.da * k;
+      x.drawImage(dec, 0, 0);
+      x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+    }
+    PAINTED[key] = cv;
+    return cv;
+  }
+
+  function drawWheelSprite(ctx, img, r, angle, hpFrac) {
+    ctx.save();
+    ctx.rotate(angle);
+    if (hpFrac < 1) ctx.filter = 'brightness(' + (0.55 + 0.45 * hpFrac).toFixed(2) + ')';
+    const d = r * 2.04;
+    ctx.scale(1, -1);
+    ctx.drawImage(img, -d / 2, -d / 2, d, d);
+    ctx.restore();
+  }
+
+  function drawGlassSprite(ctx, v, geo, hpFrac) {
+    if (v.style === 'none' || hpFrac <= 0) return;
+    const c = geo.cabin;
+    if (geo.sprite.windows) {
+      // o vidro aparece pelas janelas vazadas da imagem do chassi
+      ctx.fillStyle = v.tint; poly(ctx, c); ctx.fill();
+      if (v.style === 'frosted') {
+        ctx.save(); poly(ctx, c); ctx.clip();
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 0.012;
+        for (let x = c[0][0]; x < c[1][0]; x += 0.06) { ctx.beginPath(); ctx.moveTo(x, c[0][1]); ctx.lineTo(x, c[2][1]); ctx.stroke(); }
+        ctx.restore();
+      }
+    } else {
+      // veículo aberto: um para-brisa na frente da cabine
+      const x1 = c[1][0], yb = c[1][1], yt = c[2][1];
+      const top = yb + (yt - yb) * 0.75;
+      const pts = [[x1 - 0.02, yb], [x1 + 0.05, yb], [x1 - 0.13, top], [x1 - 0.2, top]];
+      ctx.fillStyle = v.tint; poly(ctx, pts); ctx.fill();
+      ctx.strokeStyle = v.style === 'armored' ? '#2b2b2b' : '#3a3a3a'; ctx.lineWidth = v.style === 'armored' ? 0.06 : 0.03;
+      ctx.stroke();
+    }
+    if (hpFrac < 0.6) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 0.015;
+      const rng = GR.mulberry32(77);
+      const n = hpFrac < 0.3 ? 9 : 4;
+      const ox = c[0][0] + (c[1][0] - c[0][0]) * 0.75, oy = (c[0][1] + c[2][1]) / 2;
+      for (let i = 0; i < n; i++) {
+        ctx.beginPath(); ctx.moveTo(ox, oy);
+        let px = ox, py = oy; const a = rng() * TAU;
+        for (let k = 0; k < 3; k++) { px += Math.cos(a + (rng() - 0.5)) * 0.12; py += Math.sin(a + (rng() - 0.5)) * 0.12; ctx.lineTo(px, py); }
+        ctx.stroke();
+      }
+    }
+  }
+
+  // retorna true se conseguiu desenhar o carro com as imagens
+  function drawCarSprites(ctx, stats, geo, pose, wheels, hpFrac, t, gas) {
+    const sp = geo.sprite;
+    const body = paintedChassis(stats.chassi, stats.design, sp.paint);
+    if (!body) return false;
+    const wImg = partImage('rodas', stats.rodas.id);
+    ctx.save();
+    ctx.translate(pose.x, pose.y); ctx.rotate(pose.a);
+    ctx.lineJoin = 'round';
+    drawDriver(ctx, geo, 0.62);
+    drawGlassSprite(ctx, stats.vidros, geo, hpFrac.vidros);
+    const dmg = hpFrac.chassi;
+    if (dmg < 1) ctx.filter = 'brightness(' + (0.55 + 0.45 * dmg).toFixed(2) + ') saturate(' + (0.6 + 0.4 * dmg).toFixed(2) + ')';
+    drawSprite(ctx, body, sp.x + sp.w / 2, sp.top - sp.h, sp.w, sp.h);
+    ctx.filter = 'none';
+    drawMotor(ctx, stats.motor, geo.motor, t, gas, hpFrac.motor);
+    ctx.restore();
+    for (const w of wheels) {
+      ctx.save(); ctx.translate(w.x, w.y);
+      if (wImg) drawWheelSprite(ctx, wImg, geo.r, w.a, hpFrac.rodas);
+      else drawWheel(ctx, stats.rodas.style, geo.r, w.a, hpFrac.rodas);
+      ctx.restore();
+    }
+    return true;
+  }
+
   // pose: {x,y,a}  wheels: [{x,y,a}] em coordenadas do mundo (ou locais se pose for origem)
   function drawCar(ctx, stats, geo, pose, wheels, hpFrac, t, gas) {
     const c = stats.chassi, d = stats.design;
@@ -387,10 +508,14 @@
     }
     ctx.restore();
 
+    if (geo.sprite && drawCarSprites(ctx, stats, geo, pose, wheels, hpFrac, t, gas)) return;
+
     // rodas
+    const wImg = partImage('rodas', stats.rodas.id);
     for (const w of wheels) {
       ctx.save(); ctx.translate(w.x, w.y);
-      drawWheel(ctx, stats.rodas.style, geo.r, w.a, hpFrac.rodas);
+      if (wImg) drawWheelSprite(ctx, wImg, geo.r, w.a, hpFrac.rodas);
+      else drawWheel(ctx, stats.rodas.style, geo.r, w.a, hpFrac.rodas);
       ctx.restore();
     }
 
