@@ -8,6 +8,7 @@
 
   const save = GR.Save.load();
   GR.Audio.enabled = save.sound;
+  GR.Audio.musicOn = save.music !== false;
 
   const state = {
     screen: 'menu', history: [], tab: 'motor',
@@ -23,6 +24,7 @@
     state.screen = name;
     $$('.screen').forEach(el => el.classList.toggle('active', el.id === name));
     canvas.style.display = name === 'hud' ? 'block' : 'none';
+    if (name === 'menu' || name === 'garage' || name === 'levels') GR.Audio.playMusic('musica_menu');
     if (name === 'garage') renderGarage();
     if (name === 'levels') renderLevels();
     updateCoins();
@@ -51,6 +53,12 @@
   $('#soundBtn').addEventListener('click', () => {
     save.sound = !save.sound; GR.Save.save();
     GR.Audio.setEnabled(save.sound); GR.Audio.init(); updateSoundBtn();
+  });
+  function updateMusicBtn() { $('#musicBtn').textContent = save.music !== false ? '🎵 Música: ligada' : '🎵 Música: desligada'; }
+  updateMusicBtn();
+  $('#musicBtn').addEventListener('click', () => {
+    save.music = save.music === false; GR.Save.save();
+    GR.Audio.init(); GR.Audio.setMusic(save.music); GR.Audio.playMusic('musica_menu'); updateMusicBtn();
   });
   $('#helpBtn').addEventListener('click', () => $('#help').classList.add('active'));
   $('#helpClose').addEventListener('click', () => $('#help').classList.remove('active'));
@@ -167,7 +175,7 @@
     }).join('');
     $$('#levelGrid .level').forEach(el => el.addEventListener('click', () => {
       const i = +el.dataset.level;
-      if (i + 1 > save.unlocked) { toast('Termine a fase anterior para liberar!'); return; }
+      if (i + 1 > save.unlocked) { GR.Audio.init(); GR.Audio.error(); toast('Termine a fase anterior para liberar!'); return; }
       GR.Audio.init(); GR.Audio.click();
       startRace(i);
     }));
@@ -191,6 +199,7 @@
     renderer.resize();
     renderer.reset(state.race);
     GR.Audio.init(); GR.Audio.resume(); GR.Audio.startEngine();
+    GR.Audio.raceMusic(GR.LEVELS[idx].id);
     $('#hudCoins').textContent = '0';
     setPilot('normal');
     setWarn('');
@@ -370,7 +379,7 @@
         for (const e of evs) {
           if (e.type === 'hit' && e.dmg >= 6) setPilot('susto', 0.9);
           if (e.type === 'hit') { if (e.part === 'vidros') GR.Audio.glass(); else GR.Audio.crash(Math.min(1, e.dmg / 40)); if (navigator.vibrate) navigator.vibrate(Math.min(80, 10 + e.dmg * 2)); }
-          else if (e.type === 'smash') GR.Audio.smash();
+          else if (e.type === 'smash') GR.Audio.smash(e.obstacle);
           else if (e.type === 'coin') GR.Audio.coin();
         }
       }
@@ -391,6 +400,10 @@
   requestAnimationFrame(frame);
 
   try { if (window.AndroidApp) $('#version').textContent = 'versão ' + window.AndroidApp.getVersion(); } catch (e) { /* navegador */ }
+
+  // o navegador só libera som depois do primeiro toque
+  const destravar = () => { GR.Audio.init(); GR.Audio.resume(); if (state.screen !== 'hud') GR.Audio.playMusic('musica_menu'); };
+  window.addEventListener('pointerdown', destravar, { once: true });
 
   show('menu', false);
   if (!save.races) setTimeout(() => $('#help').classList.add('active'), 400);

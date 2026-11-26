@@ -7,7 +7,7 @@
   function defaults() {
     const owned = {}, equipped = {};
     for (const cat in GR.PARTS) { owned[cat] = [GR.PARTS[cat][0].id]; equipped[cat] = GR.PARTS[cat][0].id; }
-    return { coins: 150, owned, equipped, unlocked: 1, best: {}, completed: {}, sound: true, races: 0 };
+    return { coins: 150, owned, equipped, unlocked: 1, best: {}, completed: {}, sound: true, music: true, races: 0 };
   }
 
   const Save = {

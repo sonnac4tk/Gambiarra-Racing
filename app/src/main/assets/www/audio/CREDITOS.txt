@@ -1,0 +1,11 @@
+Sons e músicas do Gambiarra Racing - todos em domínio público (CC0 1.0)
+
+Efeitos sonoros: Kenney (www.kenney.nl) - CC0
+  - Impact Sounds (batidas de metal, vidro, madeira, pedra, lata)
+  - Interface Sounds (clique, compra, erro)
+  - Digital Audio (moeda)
+  - Starter Kit Racing (motor, batida, derrapagem)
+
+Músicas: "Apple Cider Juiced!" - Zane Little Music (OpenGameArt) - CC0
+  https://opengameart.org/content/apple-cider-juiced
+  (cópia obtida em github.com/zuujis-cc0/opengameart-music)
