@@ -1054,7 +1054,8 @@
       const s = (H * 1.2) / cv.height;
       const tw = cv.width * s, th = cv.height * s;
       // horizonte da imagem (~55%) fica um pouco acima do meio da tela; sobe/desce bem pouco com a câmera
-      const top = H * 0.45 - th * 0.55 + Math.max(-H * 0.1, Math.min(H * 0.1, camY * this.ppm * 0.04));
+      const hz = BG_HORIZON[fase] || 0.55;
+      const top = H * 0.48 - th * hz + Math.max(-H * 0.1, Math.min(H * 0.1, camY * this.ppm * 0.04));
       let off = -((camX * this.ppm * 0.12) % tw);
       if (off > 0) off -= tw;
       ctx.fillStyle = this._bdCache.base;
@@ -1099,6 +1100,9 @@
       ctx.textBaseline = 'alphabetic';
     }
   }
+
+  // altura do horizonte em cada imagem de fundo (fração a partir do topo)
+  const BG_HORIZON = { 1: 0.56, 2: 0.55, 3: 0.68, 4: 0.6 };
 
   const PART_LABEL = { chassi: 'Chassi', motor: 'Motor', rodas: 'Rodas', vidros: 'Vidros' };
   const BROKEN_TEXT = { chassi: 'CHASSI DETONADO!', motor: 'MOTOR FUNDIU!', rodas: 'PNEUS FURADOS!', vidros: 'VIDRO ESTILHAÇADO!' };
