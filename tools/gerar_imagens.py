@@ -32,20 +32,20 @@ MODELOS = ["gemini-3.1-flash-image", "gemini-3.1-flash-image-preview", "gemini-3
 
 # Estilo comum: foto realista de produto, peça de ferro-velho improvisada, fundo branco liso.
 ESTILO = (
-    "Photorealistic studio product photograph, single object only, centered, entire object visible with margin, "
-    "pure flat white background (#FFFFFF), soft studio lighting, subtle contact shadow, high detail, sharp focus, "
-    "realistic materials (scratched metal, rust, worn rubber, dirt, grease). "
-    "Brazilian junkyard DIY 'gambiarra' style: visibly improvised, repaired with zip ties, silver duct tape, wire and mismatched bolts. "
-    "No text, no logos, no watermark, no people, no hands."
+    "2D game sprite for a side-scrolling mobile racing game, realistic painted style with detailed textures "
+    "(scratched metal, rust, worn rubber, dirt, grease), orthographic side view with no perspective, "
+    "single object only, entire object visible and centered, plain flat white background (#FFFFFF), "
+    "no ground, no shadow, no text, no logos, no watermark, no people. "
+    "Brazilian junkyard DIY 'gambiarra' look: improvised, repaired with zip ties, silver duct tape, wire and mismatched bolts."
 )
 
-# Enquadramento por categoria (pensando em usar depois dentro da corrida, vista lateral).
+# Enquadramento por categoria: tudo de lado, para encaixar no carro dentro da corrida.
 ENQUADRAMENTO = {
-    "motor": "Three-quarter side view of the engine, as if removed from a vehicle and placed on the floor.",
-    "rodas": "Perfect side view of the wheel and tire (looking straight at the hub, circular, not tilted).",
-    "chassi": "Perfect side profile view, vehicle body facing right, no wheels mounted (empty wheel wells), no engine visible.",
-    "vidros": "Front view of the windshield / window piece standing upright, as a separate part.",
-    "design": "A car door panel (side view) showing this paint job / finish, as a sample swatch.",
+    "motor": "Perfect side view of the engine (as seen from the side of the car), engine front pointing right.",
+    "rodas": "Perfect side view of the wheel and tire, perfectly circular, looking straight at the hub.",
+    "chassi": "Perfect side profile of the vehicle body facing right, with empty wheel arches (no wheels), no engine visible.",
+    "vidros": "Perfect side view of a car side window / windshield piece, as a separate part.",
+    "design": "Perfect side view of a loose old car door panel showing this paint finish.",
 }
 
 # Descrição de cada peça (os ids batem com js/data.js).
