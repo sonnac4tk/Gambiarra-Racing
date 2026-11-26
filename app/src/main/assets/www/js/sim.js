@@ -81,6 +81,16 @@
     }
   }
 
+  // largura/altura aproximadas de um obstáculo (para desenhar os destroços)
+  function obstacleSize(fix) {
+    const sh = fix.getShape();
+    if (sh.getType() === 'circle') { const r = sh.getRadius(); return { w: r * 2, h: r * 2 }; }
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    const vs = sh.m_vertices || [];
+    for (const v of vs) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+    return vs.length ? { w: x1 - x0, h: y1 - y0 } : { w: 1, h: 1 };
+  }
+
   function polyArea(pts) {
     let a = 0;
     for (let i = 0; i < pts.length; i++) {
@@ -402,7 +412,7 @@
         const b = h.fix.getBody();
         const p = b.getPosition();
         if (ud.hp <= 0) {
-          this.events.push({ type: 'smash', obstacle: ud.type, x: p.x, y: p.y + 0.3 });
+          this.events.push({ type: 'smash', obstacle: ud.type, x: p.x, y: p.y + 0.3, size: obstacleSize(h.fix) });
           this.world.destroyBody(b);
           this.dynamicObs = this.dynamicObs.filter(d => d.body !== b);
           this.staticObs = this.staticObs.filter(d => d.body !== b);

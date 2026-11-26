@@ -114,6 +114,21 @@
     }
     return e.ok ? e.img : null;
   }
+  function loadImage(path) {
+    let e = IMGS[path];
+    if (!e) {
+      e = IMGS[path] = { img: new Image(), ok: false };
+      e.img.onload = () => { e.ok = true; };
+      e.img.src = path;
+    }
+    return e.ok ? e.img : null;
+  }
+  // quadro do obstáculo conforme o dano: 1 inteiro, 2 rachado, 3 muito quebrado (4 = destroços)
+  function obstacleFrame(kind, frac) {
+    if (kind === 'rampa' || kind === 'pregos') return loadImage('img/obstaculos/' + kind + '.png');
+    const f = frac > 0.75 ? 1 : frac > 0.4 ? 2 : 3;
+    return loadImage('img/obstaculos/' + kind + '_' + f + '.png');
+  }
   // desenha uma imagem em coordenadas do mundo (y para cima), com a base em y=baseY
   function drawSprite(ctx, img, cx, baseY, w, h) {
     ctx.save();
@@ -583,6 +598,8 @@
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(a);
     ctx.lineWidth = 0.04; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineJoin = 'round';
     const o = ud && ud.o;
+    const spr = obstacleFrame(kind, frac);
+    if (spr && drawObstacleSprite(ctx, kind, spr, o)) { ctx.restore(); return; }
     switch (kind) {
       case 'pedra': {
         poly(ctx, o.verts);
@@ -663,6 +680,44 @@
     ctx.restore();
   }
 
+  function bboxOf(verts) {
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const v of verts) { x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); }
+    return { x0, x1, y0, y1 };
+  }
+  // desenha o obstáculo com a imagem (coordenadas locais do corpo, y para cima)
+  function drawObstacleSprite(ctx, kind, img, o) {
+    const ar = img.width / img.height;
+    switch (kind) {
+      case 'pedra': {
+        const b = bboxOf(o.verts);
+        const w = (b.x1 - b.x0) * 1.08, h = (b.y1 - b.y0) * 1.12;
+        drawSprite(ctx, img, (b.x0 + b.x1) / 2, b.y0 - 0.04, w, h);
+        return true;
+      }
+      case 'barreira': {
+        const w = o.w * 1.15;
+        drawSprite(ctx, img, 0, -0.02, w, Math.max(o.h * 1.05, w / ar * 0.9));
+        return true;
+      }
+      case 'rampa': {
+        const w = o.len * 1.05;
+        drawSprite(ctx, img, 0, -0.06, w, o.h * 1.1);
+        return true;
+      }
+      case 'pregos': {
+        const w = o.len;
+        drawSprite(ctx, img, 0, -0.12, w, Math.min(0.55, w / ar));
+        return true;
+      }
+      case 'caixa': drawSprite(ctx, img, 0, -0.42, 0.86, 0.86 / ar); return true;
+      case 'pneu': drawSprite(ctx, img, 0, -0.19, 0.82, 0.82 / ar); return true;
+      case 'tambor': drawSprite(ctx, img, 0, -0.44, 0.88 * ar, 0.88); return true;
+      case 'tora': { const d = o.r * 2.1; drawSprite(ctx, img, 0, -d / 2, d, d); return true; }
+    }
+    return false;
+  }
+
   // ---------- renderizador do jogo ----------
   class Renderer {
     constructor(canvas) {
@@ -671,6 +726,7 @@
       this.cam = { x: 0, y: 0, z: 1 };
       this.particles = [];
       this.popups = [];
+      this.debris = [];
       this.shake = 0;
       this.resize();
     }
@@ -683,7 +739,9 @@
       this.ppm = Math.min(this.W / 16, this.H / 9);
     }
     reset(race) {
-      this.particles = []; this.popups = [];
+      this.particles = []; this.popups = []; this.debris = [];
+      for (const k of ['pedra', 'caixa', 'pneu', 'tora', 'tambor', 'barreira']) for (let f = 1; f <= 4; f++) loadImage('img/obstaculos/' + k + '_' + f + '.png');
+      loadImage('img/obstaculos/rampa.png'); loadImage('img/obstaculos/pregos.png');
       const p = race.chassis.getPosition();
       this.cam.x = p.x + 4; this.cam.y = p.y + 1.5;
     }
@@ -715,6 +773,12 @@
           if (e.part === 'vidros') this.emit(e.x, e.y, 10, { color: '#bfefff', speed: 3, life: 0.8, size: 0.06, kind: 'shard' });
           this.shake = Math.min(0.5, this.shake + e.dmg * 0.012);
         } else if (e.type === 'smash') {
+          const kind = e.obstacle === 'pneus' ? 'pneu' : e.obstacle;
+          const deb = loadImage('img/obstaculos/' + kind + '_4.png');
+          if (deb && e.size) {
+            const ar = deb.width / deb.height, w = Math.max(e.size.w, e.size.h * ar) * 1.2;
+            this.debris.push({ img: deb, x: e.x, y: e.y - 0.3, w, h: w / ar, life: 1.6, max: 1.6 });
+          }
           const col = { pedra: race.level.def.theme.rock, barreira: '#b9b5ad', caixa: '#c58a3e', pneus: '#222', tambor: '#2d6cb3', tora: '#8b5a2b' }[e.obstacle] || '#888';
           this.emit(e.x, e.y, 26, { color: col, speed: 6, life: 1.1, size: 0.14, kind: 'chunk' });
           this.emit(e.x, e.y, 10, { color: 'rgba(200,190,170,0.6)', speed: 1.5, life: 1.2, size: 0.3, g: 1, grow: 0.6 });
@@ -847,6 +911,18 @@
           this.emit(p.x - 0.2, p.y - race.geo.r * 0.8, 1, { color: 'rgba(160,130,90,0.35)', speed: 1.5, angle: Math.PI * 0.85, spread: 0.5, life: 0.5, size: 0.08, g: -2, grow: 0.3 });
         }
       }
+
+      // destroços dos obstáculos quebrados
+      for (let i = this.debris.length - 1; i >= 0; i--) {
+        const d = this.debris[i];
+        d.life -= dt;
+        if (d.life <= 0) { this.debris.splice(i, 1); continue; }
+        const gy = lv.heightAt(d.x);
+        d.y = Math.max(gy, d.y - dt * 1.5);
+        ctx.globalAlpha = Math.min(1, d.life / d.max * 2);
+        drawSprite(ctx, d.img, d.x, d.y - 0.05, d.w, d.h);
+      }
+      ctx.globalAlpha = 1;
 
       // partículas
       for (let i = this.particles.length - 1; i >= 0; i--) {
