@@ -209,7 +209,7 @@ def main():
                 continue
             prompt = montar_prompt(cat, pid)
             ok = False
-            for tentativa in range(3):
+            for tentativa in range(3 + len(MODELOS)):
                 try:
                     bruto = chamar_gemini(prompt, modelos[0], chave)
                     with open(destino, "wb") as f:
