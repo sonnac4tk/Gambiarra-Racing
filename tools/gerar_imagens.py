@@ -9,7 +9,7 @@ Uso:
   python3 tools/gerar_imagens.py --so-prompts                        # só escreve os prompts (para colar no app do Gemini)
 
 As imagens vão para app/src/main/assets/www/img/pecas/<categoria>/<id>.png
-(PNG 512x512 com fundo transparente). O jogo usa a imagem automaticamente quando ela existe.
+(PNG com fundo transparente, lado maior 512 px). O jogo usa a imagem automaticamente quando ela existe.
 
 Sem dependências além do Pillow (pip install pillow).
 """
@@ -139,15 +139,15 @@ def tirar_fundo(png_bytes, tamanho=512):
         for xx in range(w):
             if px[xx, yy] == (255, 0, 255):
                 mp[xx, yy] = 0
-    mask = mask.filter(ImageFilter.GaussianBlur(1.2))
+    mask = mask.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(1.0))  # come a borda branca
     img.putalpha(mask)
     bbox = mask.point(lambda v: 255 if v > 20 else 0).getbbox() or (0, 0, w, h)
     img = img.crop(bbox)
-    # encaixa num quadrado com margem
-    lado = max(img.size)
-    quadro = Image.new("RGBA", (int(lado * 1.08), int(lado * 1.08)), (0, 0, 0, 0))
-    quadro.paste(img, ((quadro.width - img.width) // 2, (quadro.height - img.height) // 2))
-    quadro = quadro.resize((tamanho, tamanho), Image.LANCZOS)
+    # recortado justo, lado maior = tamanho (o jogo encaixa pela proporção)
+    escala = tamanho / max(img.size)
+    if escala < 1:
+        img = img.resize((max(1, round(img.width * escala)), max(1, round(img.height * escala))), Image.LANCZOS)
+    quadro = img
     out = io.BytesIO()
     quadro.save(out, "PNG", optimize=True)
     return out.getvalue()

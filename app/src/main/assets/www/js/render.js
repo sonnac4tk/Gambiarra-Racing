@@ -102,6 +102,27 @@
     }
   }
 
+  // ---------- imagens das peças (geradas pelo Gemini) ----------
+  const IMGS = {};
+  function partImage(cat, id) {
+    const k = cat + '/' + id;
+    let e = IMGS[k];
+    if (!e) {
+      e = IMGS[k] = { img: new Image(), ok: false };
+      e.img.onload = () => { e.ok = true; };
+      e.img.src = 'img/pecas/' + k + '.png';
+    }
+    return e.ok ? e.img : null;
+  }
+  // desenha uma imagem em coordenadas do mundo (y para cima), com a base em y=baseY
+  function drawSprite(ctx, img, cx, baseY, w, h) {
+    ctx.save();
+    ctx.translate(cx, baseY);
+    ctx.scale(1, -1);
+    ctx.drawImage(img, -w / 2, -h, w, h);
+    ctx.restore();
+  }
+
   // ---------- carro ----------
   function chassisPath(ctx, style, hl, h) {
     const y0 = -h / 2, y1 = h / 2;
@@ -190,6 +211,24 @@
     const shake = gas ? Math.sin(t * 60) * 0.008 : Math.sin(t * 30) * 0.003;
     ctx.translate(0, shake);
     ctx.lineWidth = 0.025; ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    const sprite = partImage('motor', m.id);
+    if (sprite) {
+      const asp = sprite.width / sprite.height;
+      let dw = w * 1.5, dh = dw / asp;
+      if (dh > h * 2.4) { dh = h * 2.4; dw = dh * asp; }
+      if (hpFrac < 1) ctx.filter = 'brightness(' + (0.5 + 0.5 * hpFrac).toFixed(2) + ')';
+      drawSprite(ctx, sprite, 0, -h / 2 - 0.02, dw, dh);
+      ctx.filter = 'none';
+      if (m.style === 'jet' && gas) {
+        const fl = 0.3 + Math.random() * 0.25;
+        const fg = ctx.createLinearGradient(-dw / 2, 0, -dw / 2 - fl, 0);
+        fg.addColorStop(0, 'rgba(255,240,120,0.95)'); fg.addColorStop(1, 'rgba(255,60,0,0)');
+        ctx.fillStyle = fg; ctx.beginPath();
+        ctx.moveTo(-dw * 0.45, -h / 2 + dh * 0.55); ctx.lineTo(-dw / 2 - fl, -h / 2 + dh * 0.4); ctx.lineTo(-dw * 0.45, -h / 2 + dh * 0.25); ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
     switch (m.style) {
       case 'blender': {
         ctx.fillStyle = '#e6e6e6'; roundRect(ctx, -w / 2, -h / 2, w, h * 0.45, 0.04); ctx.fill(); ctx.stroke();
