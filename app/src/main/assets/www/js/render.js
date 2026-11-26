@@ -747,8 +747,9 @@
       this.particles = []; this.popups = []; this.debris = [];
       for (const k of ['pedra', 'caixa', 'pneu', 'tora', 'tambor', 'barreira']) for (let f = 1; f <= 4; f++) loadImage('img/obstaculos/' + k + '_' + f + '.png');
       loadImage('img/obstaculos/rampa.png'); loadImage('img/obstaculos/pregos.png');
-      for (let f = 1; f <= 8; f++) for (const n of ['explosao', 'faisca', 'fumaca', 'fogo', 'poeira']) loadImage('img/efeitos/' + n + '_' + f + '.png');
+      for (let f = 1; f <= 8; f++) for (const n of ['explosao', 'faisca', 'fumaca', 'fogo', 'poeira', 'brilho']) loadImage('img/efeitos/' + n + '_' + f + '.png');
       this.smokeT = 0; this.dustT = 0;
+      for (let f = 1; f <= 8; f++) loadImage('img/moedas/moeda_' + f + '.png');
       this.anims = [];
       const p = race.chassis.getPosition();
       this.cam.x = p.x + 4; this.cam.y = p.y + 1.5;
@@ -810,7 +811,8 @@
         } else if (e.type === 'crack') {
           this.emit(e.x, e.y, 6, { color: '#ccc', speed: 3, life: 0.5, size: 0.07, kind: 'chunk' });
         } else if (e.type === 'coin') {
-          this.emit(e.x, e.y, 6, { color: '#ffe066', speed: 2.5, life: 0.5, size: 0.06, g: 0 });
+          if (!this.effect('brilho', 8, e.x, e.y, 1.3, 0.5, null, false, race.chassis.getLinearVelocity().x * 0.5, 0.3))
+            this.emit(e.x, e.y, 6, { color: '#ffe066', speed: 2.5, life: 0.5, size: 0.06, g: 0 });
         } else if (e.type === 'lost' && (race.hp.chassi <= 0 || race.hp.motor <= 0)) {
           const cp = race.chassis.getPosition();
           this.effect('explosao', 8, cp.x, cp.y + 0.5, 4.5, 1.1, race.chassis);
@@ -904,6 +906,9 @@
         const c = lv.coins[i];
         if (c.x > x1) break;
         if (c.taken || c.x < x0) continue;
+        // moeda animada (girando); cada uma começa num ponto diferente do giro
+        const mq = loadImage('img/moedas/moeda_' + (1 + Math.floor(tt * 11 + c.x * 1.7) % 7) + '.png');
+        if (mq) { const mh = 0.64; ctx.filter = 'brightness(1.25) saturate(1.2)'; drawSprite(ctx, mq, c.x, c.y - mh / 2, mh * mq.width / mq.height, mh); ctx.filter = 'none'; continue; }
         const sw = Math.abs(Math.cos(tt * 3 + c.x));
         ctx.fillStyle = '#f5b700';
         ctx.beginPath(); ctx.ellipse(c.x, c.y, 0.25 * sw + 0.03, 0.25, 0, 0, TAU); ctx.fill();
