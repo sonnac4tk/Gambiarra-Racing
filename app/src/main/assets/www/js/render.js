@@ -727,6 +727,7 @@
       this.particles = [];
       this.popups = [];
       this.debris = [];
+      this.anims = [];
       this.shake = 0;
       this.resize();
     }
@@ -742,6 +743,8 @@
       this.particles = []; this.popups = []; this.debris = [];
       for (const k of ['pedra', 'caixa', 'pneu', 'tora', 'tambor', 'barreira']) for (let f = 1; f <= 4; f++) loadImage('img/obstaculos/' + k + '_' + f + '.png');
       loadImage('img/obstaculos/rampa.png'); loadImage('img/obstaculos/pregos.png');
+      for (let f = 1; f <= 8; f++) loadImage('img/efeitos/explosao_' + f + '.png');
+      this.anims = [];
       const p = race.chassis.getPosition();
       this.cam.x = p.x + 4; this.cam.y = p.y + 1.5;
     }
@@ -762,6 +765,12 @@
       }
       if (this.particles.length > 500) this.particles.splice(0, this.particles.length - 500);
     }
+    // animação de efeito (folha de quadros): nome_1..n
+    effect(name, n, x, y, size, dur, follow) {
+      if (!loadImage('img/efeitos/' + name + '_1.png')) return false;
+      this.anims.push({ name, n, x, y, size, t: 0, dur, follow });
+      return true;
+    }
     popup(x, y, text, color) { this.popups.push({ x, y, text, color, life: 1.2 }); }
 
     handleEvents(race, events) {
@@ -772,8 +781,10 @@
           this.emit(e.x, e.y, Math.min(24, 4 + e.dmg), { color: '#ffd35a', speed: 5, life: 0.4, size: 0.05 });
           if (e.part === 'vidros') this.emit(e.x, e.y, 10, { color: '#bfefff', speed: 3, life: 0.8, size: 0.06, kind: 'shard' });
           this.shake = Math.min(0.5, this.shake + e.dmg * 0.012);
+          if (e.dmg >= 28) this.effect('explosao', 8, e.x, e.y, Math.min(2.2, 0.9 + e.dmg * 0.02), 0.55);
         } else if (e.type === 'smash') {
           const kind = e.obstacle === 'pneus' ? 'pneu' : e.obstacle;
+          if (e.size) this.effect('explosao', 8, e.x, e.y, Math.max(e.size.w, e.size.h) * 2.4 + 0.6, 0.75);
           const deb = loadImage('img/obstaculos/' + kind + '_4.png');
           if (deb && e.size) {
             const ar = deb.width / deb.height, w = Math.max(e.size.w, e.size.h * ar) * 1.2;
@@ -788,6 +799,10 @@
           this.emit(e.x, e.y, 6, { color: '#ccc', speed: 3, life: 0.5, size: 0.07, kind: 'chunk' });
         } else if (e.type === 'coin') {
           this.emit(e.x, e.y, 6, { color: '#ffe066', speed: 2.5, life: 0.5, size: 0.06, g: 0 });
+        } else if (e.type === 'lost' && (race.hp.chassi <= 0 || race.hp.motor <= 0)) {
+          const cp = race.chassis.getPosition();
+          this.effect('explosao', 8, cp.x, cp.y + 0.5, 4.5, 1.1, race.chassis);
+          this.shake = 0.8;
         } else if (e.type === 'broken') {
           this.popup(e.x, e.y + 1.3, BROKEN_TEXT[e.part], '#ff3030');
           this.emit(e.x, e.y, 16, { color: '#444', speed: 2, life: 1.5, size: 0.25, g: 2, grow: 0.8 });
@@ -923,6 +938,17 @@
         drawSprite(ctx, d.img, d.x, d.y - 0.05, d.w, d.h);
       }
       ctx.globalAlpha = 1;
+
+      // animações de efeitos (explosões)
+      for (let i = this.anims.length - 1; i >= 0; i--) {
+        const an = this.anims[i];
+        an.t += dt;
+        if (an.t >= an.dur) { this.anims.splice(i, 1); continue; }
+        if (an.follow) { const fp = an.follow.getPosition(); an.x = fp.x; an.y = fp.y + 0.5; }
+        const f = Math.min(an.n, 1 + Math.floor(an.t / an.dur * an.n));
+        const img = loadImage('img/efeitos/' + an.name + '_' + f + '.png');
+        if (img) drawSprite(ctx, img, an.x, an.y - an.size / 2, an.size, an.size * img.height / img.width);
+      }
 
       // partículas
       for (let i = this.particles.length - 1; i >= 0; i--) {
