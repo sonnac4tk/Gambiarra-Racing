@@ -234,7 +234,11 @@
       if (hpFrac < 1) ctx.filter = 'brightness(' + (0.5 + 0.5 * hpFrac).toFixed(2) + ')';
       drawSprite(ctx, sprite, 0, -h / 2 - 0.02, dw, dh);
       ctx.filter = 'none';
-      if (m.style === 'jet' && gas) {
+      const fogo = m.style === 'jet' && gas && loadImage('img/efeitos/fogo_' + (1 + Math.floor(t * 18) % 8) + '.png');
+      if (fogo) {
+        const fw = dw * 0.8, fh = fw * fogo.height / fogo.width;
+        drawSprite(ctx, fogo, -dw / 2 - fw * 0.35, -h / 2 + dh * 0.45 - fh / 2, fw, fh);
+      } else if (m.style === 'jet' && gas) {
         const fl = 0.3 + Math.random() * 0.25;
         const fg = ctx.createLinearGradient(-dw / 2, 0, -dw / 2 - fl, 0);
         fg.addColorStop(0, 'rgba(255,240,120,0.95)'); fg.addColorStop(1, 'rgba(255,60,0,0)');
@@ -743,7 +747,8 @@
       this.particles = []; this.popups = []; this.debris = [];
       for (const k of ['pedra', 'caixa', 'pneu', 'tora', 'tambor', 'barreira']) for (let f = 1; f <= 4; f++) loadImage('img/obstaculos/' + k + '_' + f + '.png');
       loadImage('img/obstaculos/rampa.png'); loadImage('img/obstaculos/pregos.png');
-      for (let f = 1; f <= 8; f++) loadImage('img/efeitos/explosao_' + f + '.png');
+      for (let f = 1; f <= 8; f++) for (const n of ['explosao', 'faisca', 'fumaca', 'fogo', 'poeira']) loadImage('img/efeitos/' + n + '_' + f + '.png');
+      this.smokeT = 0; this.dustT = 0;
       this.anims = [];
       const p = race.chassis.getPosition();
       this.cam.x = p.x + 4; this.cam.y = p.y + 1.5;
@@ -766,9 +771,9 @@
       if (this.particles.length > 500) this.particles.splice(0, this.particles.length - 500);
     }
     // animação de efeito (folha de quadros): nome_1..n
-    effect(name, n, x, y, size, dur, follow) {
+    effect(name, n, x, y, size, dur, follow, flip, vx, vy, alpha) {
       if (!loadImage('img/efeitos/' + name + '_1.png')) return false;
-      this.anims.push({ name, n, x, y, size, t: 0, dur, follow });
+      this.anims.push({ name, n, x, y, size, t: 0, dur, follow, flip, vx: vx || 0, vy: vy || 0, alpha: alpha || 1 });
       return true;
     }
     popup(x, y, text, color) { this.popups.push({ x, y, text, color, life: 1.2 }); }
@@ -778,7 +783,14 @@
         if (e.type === 'hit') {
           const colors = { chassi: '#ff5b3a', motor: '#ffb020', rodas: '#bbbbbb', vidros: '#9fe3ff' };
           this.popup(e.x, e.y + 0.6, '-' + e.dmg + ' ' + PART_LABEL[e.part], colors[e.part]);
-          this.emit(e.x, e.y, Math.min(24, 4 + e.dmg), { color: '#ffd35a', speed: 5, life: 0.4, size: 0.05 });
+          let fez = false;
+          if (e.part !== 'vidros') {
+            // faíscas saem do ponto da batida: para trás se bateu na frente do carro
+            const frente = e.x > race.chassis.getPosition().x;
+            const sz = Math.min(2.2, 1.1 + e.dmg * 0.03);
+            fez = this.effect('faisca', 8, e.x + (frente ? -1 : 1) * sz * 0.36, e.y, sz, 0.45, null, frente);
+          }
+          this.emit(e.x, e.y, fez ? 3 : Math.min(24, 4 + e.dmg), { color: '#ffd35a', speed: 5, life: 0.4, size: 0.05 });
           if (e.part === 'vidros') this.emit(e.x, e.y, 10, { color: '#bfefff', speed: 3, life: 0.8, size: 0.06, kind: 'shard' });
           this.shake = Math.min(0.5, this.shake + e.dmg * 0.012);
           if (e.dmg >= 28) this.effect('explosao', 8, e.x, e.y, Math.min(2.2, 0.9 + e.dmg * 0.02), 0.55);
@@ -909,17 +921,35 @@
       const ca = ch.getAngle();
       const ex = cp.x + Math.cos(ca) * (-race.geo.hl - 0.1) - Math.sin(ca) * (-0.05);
       const ey = cp.y + Math.sin(ca) * (-race.geo.hl - 0.1) + Math.cos(ca) * (-0.05);
-      if (race.input.gas && race.state === 'running' && Math.random() < 0.25) {
+      if (race.input.gas && race.state === 'running' && Math.random() < 0.12) {
         this.emit(ex, ey, 1, { color: 'rgba(120,120,120,0.45)', speed: 0.8, angle: ca + Math.PI, spread: 0.6, life: 0.8, size: 0.12, g: 1.5, grow: 0.5 });
       }
       if (hpFrac.motor < 0.45 || hpFrac.chassi < 0.3) {
         const mg = race.geo.motor;
         const mx = cp.x + Math.cos(ca) * mg.x - Math.sin(ca) * mg.y;
         const my = cp.y + Math.sin(ca) * mg.x + Math.cos(ca) * mg.y;
-        if (Math.random() < 0.35) this.emit(mx, my + 0.2, 1, { color: 'rgba(40,40,40,0.5)', speed: 0.5, angle: Math.PI / 2, spread: 0.6, life: 1.4, size: 0.15, g: 1.2, grow: 0.7 });
+        this.smokeT -= dt;
+        if (this.smokeT <= 0) {
+          const forte = Math.min(hpFrac.motor, hpFrac.chassi) < 0.2;
+          const ok = this.effect('fumaca', 8, mx - 0.1, my + 0.6, forte ? 1.9 : 1.4, 1.5, null, false, cv.x * 0.7 - 0.3, 0.8, forte ? 0.95 : 0.75);
+          this.smokeT = ok ? (forte ? 0.22 : 0.4) : 0;
+          if (!ok && Math.random() < 0.35) this.emit(mx, my + 0.2, 1, { color: 'rgba(40,40,40,0.5)', speed: 0.5, angle: Math.PI / 2, spread: 0.6, life: 1.4, size: 0.15, g: 1.2, grow: 0.7 });
+        }
       }
       // poeira das rodas
-      if (race.input.gas && race.state === 'running') {
+      this.dustT -= dt;
+      if (race.input.gas && race.state === 'running' && this.dustT <= 0) {
+        const tr = race.wheels[0];
+        if (tr.touching && Math.abs(tr.body.getAngularVelocity()) > 4) {
+          const p = tr.body.getPosition();
+          const gy = lv.heightAt(p.x - 0.3);
+          const sz = 1.3 + race.geo.r * 1.2;
+          // a poeira da folha tem o "chão" a ~62% da altura do quadro
+          const ok = this.effect('poeira', 8, p.x - race.geo.r * 0.9, gy + sz * 1.56 * 0.12, sz, 0.8, null, true, cv.x * 0.45, 0.15, 0.8);
+          this.dustT = ok ? 0.18 : 0;
+        }
+      }
+      if (race.input.gas && race.state === 'running' && !loadImage('img/efeitos/poeira_1.png')) {
         for (const w of race.wheels) {
           if (!w.touching || Math.random() > 0.12) continue;
           const p = w.body.getPosition();
@@ -945,9 +975,16 @@
         an.t += dt;
         if (an.t >= an.dur) { this.anims.splice(i, 1); continue; }
         if (an.follow) { const fp = an.follow.getPosition(); an.x = fp.x; an.y = fp.y + 0.5; }
+        an.x += an.vx * dt; an.y += an.vy * dt;
+        ctx.globalAlpha = an.alpha;
         const f = Math.min(an.n, 1 + Math.floor(an.t / an.dur * an.n));
         const img = loadImage('img/efeitos/' + an.name + '_' + f + '.png');
-        if (img) drawSprite(ctx, img, an.x, an.y - an.size / 2, an.size, an.size * img.height / img.width);
+        if (img) {
+          const h = an.size * img.height / img.width;
+          if (an.flip) { ctx.save(); ctx.translate(an.x, 0); ctx.scale(-1, 1); drawSprite(ctx, img, 0, an.y - h / 2, an.size, h); ctx.restore(); }
+          else drawSprite(ctx, img, an.x, an.y - h / 2, an.size, h);
+        }
+        ctx.globalAlpha = 1;
       }
 
       // partículas
