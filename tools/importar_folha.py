@@ -122,11 +122,17 @@ def main():
     ap.add_argument("--area-furos", dest="area_furos", type=float, default=0.0)
     ap.add_argument("--espelhar", default="", help="ids para virar horizontalmente (ex.: frente virada para o lado errado)")
     ap.add_argument("--molduras", action="store_true", help="a folha tem quadros com borda: recorta por dentro de cada quadro")
+    ap.add_argument("--grade", help="divide a folha em grade COLxLIN (ex.: 4x2) em vez de detectar as peças")
     ap.add_argument("--mostrar", action="store_true", help="só mostra as peças encontradas")
     a = ap.parse_args()
     from PIL import Image
     img = Image.open(a.arquivo).convert("RGB")
-    caixas = achar_pecas(img)
+    if a.grade:
+        nc, nl = (int(v) for v in a.grade.lower().split("x"))
+        cw, ch = img.width / nc, img.height / nl
+        caixas = [[int(c * cw) + 4, int(l * ch) + 4, int((c + 1) * cw) - 4, int((l + 1) * ch) - 4] for l in range(nl) for c in range(nc)]
+    else:
+        caixas = achar_pecas(img)
     if a.molduras:  # fica só com os quadros (descarta o que está dentro deles)
         caixas = [b for b in caixas if not any(o is not b and o[0] <= b[0] and o[1] <= b[1] and o[2] >= b[2] and o[3] >= b[3] for o in caixas)]
     pular = {int(p) for p in a.pular.split(",") if p.strip()}
@@ -142,8 +148,8 @@ def main():
     if len(caixas) != len(ids):
         print(f"\nATENÇÃO: achei {len(caixas)} peças mas a categoria tem {len(ids)}. Use --pular ou --ids.")
     for b, pid in zip(caixas, ids):
-        if a.molduras:
-            m = -10  # entra 10 px para dentro da borda do quadro
+        if a.molduras or a.grade:
+            m = -10 if a.molduras else 0  # entra 10 px para dentro da borda do quadro
         else:
             m = 8
         crop = img.crop((max(0, b[0] - m), max(0, b[1] - m), min(img.width, b[2] + m), min(img.height, b[3] + m)))
