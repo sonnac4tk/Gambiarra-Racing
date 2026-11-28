@@ -453,6 +453,10 @@
     tb.classList.toggle('fly', !!ab.canFly);
     $('#turboLbl').textContent = ab.canFly ? '✈ VOAR' : '🔥 TURBO';
     if (ab.fuel) $('#fuelBar').style.width = Math.round(race.fuel / ab.fuel * 100) + '%';
+    // no voo, a barra mostra quanto tempo de voo ainda resta
+    const voando = ab.canFly && (race.flyT || 0) > 0;
+    if (voando) $('#fuelBar').style.width = Math.round(Math.max(0, 1 - race.flyT / GR.TUNE.maxFly) * 100) + '%';
+    $('#fuelBar').style.background = voando ? '#73eff7' : '#ffcd38';
     const integ = race.integrity;
     const bar = $('#integBar');
     bar.style.width = (integ * 100).toFixed(1) + '%';

@@ -18,6 +18,7 @@
     smashK: 9,             // impulso -> dano no obstáculo
     smashMin: 4,
     flipTime: 3,
+    maxFly: 4,             // segundos máximos de voo seguido
     wheelieAngle: 0.7,
     wheelieAssist: 4
   };
@@ -434,20 +435,24 @@
       }
       this._jumpHeld = this.input.jump;
       this.turboOn = false; this.flying = false;
+      // o voo dura no máximo TUNE.maxFly segundos; só volta a valer depois de pousar
+      if (onGround) { if (this.flyT > 0) this.flyLanded = (this.flyLanded || 0) + dt; if (this.flyLanded > 0.5) { this.flyT = 0; this.flyLanded = 0; } }
+      else this.flyLanded = 0;
       if (running && ab.thrust && this.input.turbo && this.fuel > 0) {
         const a = ch.getAngle();
         ch.applyForceToCenter(Vec2(Math.cos(a) * ab.thrust * M, Math.sin(a) * ab.thrust * M), true);
         this.fuel = Math.max(0, this.fuel - dt);
         this.turboOn = true;
-        if (ab.canFly) {
+        if (ab.canFly && (this.flyT || 0) < TUNE.maxFly) {
+          this.flyT = (this.flyT || 0) + dt;
           // asas + foguete: sustenta o carro no ar e segura o bico levemente pra cima
           this.flying = true;
           ch.applyForceToCenter(Vec2(0, -TUNE.gravity * M * Math.min(1.06, 0.5 + ab.lift * 0.2)), true);
           const ang = Math.atan2(Math.sin(a), Math.cos(a));
           ch.applyTorque((0.12 - ang) * 8 * M - ch.getAngularVelocity() * 2 * M, true);
         }
-      } else if (ab.thrust) {
-        this.fuel = Math.min(ab.fuel, this.fuel + dt * 0.12); // recarrega devagar
+      } else if (ab.thrust && onGround) {
+        this.fuel = Math.min(ab.fuel, this.fuel + dt * 0.12); // recarrega devagar, só com as rodas no chão
       }
       // só asas: plana quando está caindo
       if (ab.lift && !this.turboOn && this.airT > 0.2) {
