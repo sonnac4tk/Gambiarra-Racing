@@ -693,6 +693,8 @@
           else if (e.type === 'broken') { if (e.part === 'vidro') GR.Audio.glass(); else GR.Audio.smash(e.part === 'estrutura' ? 'caixa' : 'tambor'); }
           else if (e.type === 'smash') GR.Audio.smash(e.obstacle);
           else if (e.type === 'explode') { GR.Audio.boom(); if (navigator.vibrate) navigator.vibrate(150); }
+          else if (e.type === 'zap') { GR.Audio.zap(); if (navigator.vibrate) navigator.vibrate([40, 30, 40]); }
+          else if (e.type === 'feathers') GR.Audio.crash(0.6);
           else if (e.type === 'bounce') GR.Audio.boing();
           else if (e.type === 'jump') GR.Audio.boing(true);
           else if (e.type === 'coin') GR.Audio.coin();

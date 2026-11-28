@@ -60,3 +60,8 @@ O jogo inteiro roda num navegador comum:
 cd app/src/main/assets/www && python3 -m http.server 8000
 # abra http://localhost:8000
 ```
+
+### Perigos aéreos e dano por velocidade
+
+- A partir da fase 18 aparecem obstáculos no céu para quem pula ou voa: Balões de Gás (18), Fio de Alta Tensão (21), Bando de Urubus (25), Viga Suspensa (31) e Drone Bomba (38).
+- O dano de cada batida cresce com o quadrado da velocidade de impacto (0,5x parado, 1x a 29 km/h, até 4x).

@@ -272,7 +272,13 @@
     areia: { name: 'Areia Fofa', kind: 'freia', desc: 'Freia e as rodas patinam.', unlock: 26, w: 2 },
     tijolos: { name: 'Muro de Tijolos', kind: 'quebra', desc: 'Desmorona em pedaços pesados.', unlock: 30, w: 2 },
     botijao: { name: 'Botijão de Gás', kind: 'explode', desc: 'Explosão enorme.', unlock: 35, w: 2 },
-    mina: { name: 'Mina Terrestre', kind: 'explode', desc: 'Escondida no chão. Explode quando a roda passa.', unlock: 40, w: 2 }
+    mina: { name: 'Mina Terrestre', kind: 'explode', desc: 'Escondida no chão. Explode quando a roda passa.', unlock: 40, w: 2 },
+    // obstáculos aéreos: atrapalham quem pula alto ou voa
+    balao: { name: 'Balões de Gás', kind: 'aereo', air: true, desc: 'Flutuam no céu e EXPLODEM se você voar neles.', unlock: 18, w: 2 },
+    fio: { name: 'Fio de Alta Tensão', kind: 'aereo', air: true, desc: 'Choque elétrico: fere e desliga o turbo e o voo.', unlock: 21, w: 2 },
+    urubu: { name: 'Bando de Urubus', kind: 'aereo', air: true, desc: 'Voam na sua direção. Quanto mais rápido, pior a batida.', unlock: 25, w: 2 },
+    viga: { name: 'Viga Suspensa', kind: 'aereo', air: true, desc: 'Viga de aço pendurada no guindaste. Não quebra!', unlock: 31, w: 2 },
+    drone: { name: 'Drone Bomba', kind: 'aereo', air: true, desc: 'Sobe e desce no céu e explode no contato.', unlock: 38, w: 2 }
   };
 
   // ---------- regiões do mapa (cada uma com seu cenário) ----------
@@ -296,11 +302,12 @@
     const reg = REGIONS[ri], k = n - acc;
     const t = (n - 1) / (total - 1);
     const types = {};
+    const airTypes = {};
     for (const id in OBSTACLES) {
       const ob = OBSTACLES[id];
       if (ob.unlock > n) continue;
       // obstáculo recém-liberado aparece mais nas fases seguintes
-      types[id] = ob.w * (n - ob.unlock < 3 ? 2.5 : 1);
+      (ob.air ? airTypes : types)[id] = ob.w * (n - ob.unlock < 3 ? 2.5 : 1);
     }
     const novos = Object.keys(OBSTACLES).filter(id => OBSTACLES[id].unlock === n);
     return {
@@ -308,7 +315,7 @@
       length: Math.round((260 + 900 * t + (n % 3) * 25) / 10) * 10,
       amp: 1.4 + 9.2 * t, bumps: Math.round(6 + 26 * t), maxSlope: 0.42 + 0.85 * t,
       every: Math.max(15, 44 - 28 * t), seed: 1000 + n * 37, diff: t,
-      types, novos,
+      types, novos, airTypes, airEvery: Math.max(20, 62 - 34 * t),
       reward: Math.round((250 + 110 * n + 2500 * t * t) / 10) * 10
     };
   }

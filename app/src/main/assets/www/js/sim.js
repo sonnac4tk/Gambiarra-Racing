@@ -20,8 +20,12 @@
     flipTime: 3,
     maxFly: 4,             // segundos máximos de voo seguido
     wheelieAngle: 0.7,
-    wheelieAssist: 4
+    wheelieAssist: 4,
+    speedRef: 8,           // velocidade de impacto (m/s) em que o dano é 1x
+    speedMax: 4            // multiplicador máximo de dano por velocidade
   };
+  // quanto mais rápido a batida, maior o dano (cresce com o quadrado da velocidade, como a energia)
+  function speedMult(v) { return Math.min(TUNE.speedMax, 0.5 + 0.5 * (v / TUNE.speedRef) * (v / TUNE.speedRef)); }
   const LABEL = { estrutura: 'Estrutura', motor: 'Motor', rodas: 'Roda', vidro: 'Vidro', piloto: 'Piloto', acessorios: 'Acessório' };
 
   // resistência de cada obstáculo (quebrável batendo com o carro)
@@ -73,8 +77,13 @@
       this.debris = [];       // pedaços que se soltaram do carro
       this.zones = [];        // lama, óleo, areia, pregos, arame, mina, trampolim
       this.explosions = [];   // explosões agendadas (para reação em cadeia)
+      this.airObs = [];       // balões, urubus, drones
+      this.wires = [];        // fios de alta tensão
+      this.zapT = 0;          // tempo restante do choque (sem turbo/voo)
+      this._airHits = [];
       this._buildGround();
       this._buildObstacles();
+      this._buildAir();
       this._buildCar();
       this._hookContacts();
     }
@@ -204,6 +213,105 @@
       }
     }
 
+    // ---------- obstáculos aéreos ----------
+    _buildAir() {
+      const w = this.world;
+      for (const o of this.level.air || []) {
+        const add = (type, x, y, shape, extra) => {
+          const b = w.createBody({ type: 'kinematic', position: Vec2(x, y) });
+          const a = Object.assign({ body: b, type, o, y0: y, ph: Math.random() * 6.28, dead: false }, extra || {});
+          b.createFixture(shape, { isSensor: true, userData: { kind: 'air', type, ref: a } });
+          this.airObs.push(a);
+          return a;
+        };
+        switch (o.type) {
+          case 'balao':
+            for (let i = 0; i < o.count; i++) add('balao', o.x + i * 0.85, o.y + (i % 2) * 0.7, pl.Circle(0.4), { cor: i % 4 });
+            break;
+          case 'urubu':
+            for (let i = 0; i < o.count; i++) add('urubu', o.x + i * 1.4, o.y + ((i % 3) - 1) * 0.8, pl.Circle(0.34));
+            break;
+          case 'drone':
+            add('drone', o.x, o.y + o.range / 2, pl.Box(0.55, 0.2));
+            break;
+          case 'viga': {
+            const b = w.createBody({ type: 'static', position: Vec2(o.x, o.y + 0.2) });
+            b.createFixture(pl.Box(o.len / 2, 0.2), { friction: 0.6, userData: { kind: 'obstacle', type: 'viga', o, hp: Infinity } });
+            this.staticObs.push({ body: b, o });
+            break;
+          }
+          case 'fio':
+            this.wires.push({ o, cd: 0 });
+            break;
+        }
+      }
+    }
+
+    wireY(o, x) { const u = (x - o.x0) / o.len; return o.yA + (o.yB - o.yA) * u - o.sag * 4 * u * (1 - u); }
+
+    // movimento dos aéreos e choque dos fios (antes do passo da física)
+    _air(dt) {
+      const ch = this.chassis, cp = ch.getPosition(), t = this.t;
+      this.zapT = Math.max(0, this.zapT - dt);
+      for (const a of this.airObs) {
+        if (a.dead) continue;
+        const b = a.body, o = a.o;
+        if (a.type === 'balao') b.setLinearVelocity(Vec2(0, Math.cos(t * 1.3 + a.ph) * 0.35));
+        else if (a.type === 'urubu') {
+          if (!a.go && cp.x > o.x - 30) a.go = true;
+          b.setLinearVelocity(a.go ? Vec2(-o.speed, Math.cos(t * 3 + a.ph) * 1.1) : Vec2(0, Math.cos(t * 2 + a.ph) * 0.3));
+          if (b.getPosition().x < cp.x - 45) { a.dead = true; this.world.destroyBody(b); }
+        } else if (a.type === 'drone') {
+          b.setLinearVelocity(Vec2(Math.cos(t * 0.7 + o.ph) * 0.6, o.range * 0.5 * o.speed * Math.cos(t * o.speed + o.ph)));
+        }
+      }
+      this.airObs = this.airObs.filter(a => !a.dead);
+      // fios: qualquer peça do carro que encostar leva choque
+      for (const wr of this.wires) {
+        wr.cd = Math.max(0, wr.cd - dt);
+        const o = wr.o;
+        if (wr.cd > 0 || cp.x < o.x0 - 8 || cp.x > o.x1 + 8 || this.state !== 'running') continue;
+        let alvo = null;
+        for (const blk of this.blocks.concat(this.wheels)) {
+          if (!blk.alive || !blk.attached) continue;
+          const p = blk.cat === 'rodas' ? blk.body.getPosition() : ch.getWorldPoint(Vec2(blk.x, blk.y));
+          if (p.x < o.x0 || p.x > o.x1) continue;
+          const r = blk.cat === 'rodas' ? blk.radius : GR.CELL / 2;
+          if (Math.abs(p.y - this.wireY(o, p.x)) < r + 0.06) { alvo = { blk, p }; break; }
+        }
+        if (!alvo) continue;
+        wr.cd = 0.6;
+        this.zapT = 1.4;
+        this.events.push({ type: 'zap', x: alvo.p.x, y: this.wireY(o, alvo.p.x) });
+        this.damage(alvo.blk, o.dmg, alvo.p.x, alvo.p.y, 'fio');
+        const v = ch.getLinearVelocity();
+        ch.setLinearVelocity(Vec2(v.x * 0.6, v.y * 0.6));
+      }
+    }
+
+    // o carro encostou num balão, urubu ou drone (depois do passo da física)
+    _processAir() {
+      const hits = this._airHits; this._airHits = [];
+      const ch = this.chassis;
+      for (const { a, blk } of hits) {
+        if (a.dead) continue;
+        a.dead = true;
+        const p = a.body.getPosition(), px = p.x, py = p.y;
+        const av = a.body.getLinearVelocity(), cv = ch.getLinearVelocity();
+        this.world.destroyBody(a.body);
+        if (a.type === 'balao') { this.events.push({ type: 'pop', x: px, y: py, cor: a.cor }); this.explode(px, py, a.o.power, a.o.radius); }
+        else if (a.type === 'drone') this.explode(px, py, a.o.power, a.o.radius);
+        else if (a.type === 'urubu') {
+          const rel = Math.hypot(cv.x - av.x, cv.y - av.y);
+          const m = speedMult(rel);
+          this.events.push({ type: 'feathers', x: px, y: py });
+          if (blk && blk.alive && blk.attached) this.damage(blk, (5 + 9 * (a.o.t || 0)) * m, px, py, 'urubu');
+          ch.setLinearVelocity(Vec2(cv.x * 0.85, cv.y));
+        }
+      }
+      this.airObs = this.airObs.filter(a => !a.dead);
+    }
+
     _buildCar() {
       const car = this.car, w = this.world, d = this.stats.design, CELL = GR.CELL;
       this.blocks = [];
@@ -298,6 +406,19 @@
       const self = this;
       this._hits = new Map();
       this._obsHits = new Map();
+      this._approach = new Map();
+      // antes de resolver a batida: guarda a velocidade com que as peças se aproximam
+      this.world.on('pre-solve', function (contact) {
+        const fa = contact.getFixtureA(), fb = contact.getFixtureB();
+        const ua = fa.getUserData() || {}, ub = fb.getUserData() || {};
+        if ((ua.kind === 'car') === (ub.kind === 'car')) return;
+        const wm = contact.getWorldManifold(null);
+        if (!wm || !wm.points || !wm.points[0]) return;
+        const p = wm.points[0], n = wm.normal;
+        const va = fa.getBody().getLinearVelocityFromWorldPoint(p), vb = fb.getBody().getLinearVelocityFromWorldPoint(p);
+        const vn = (va.x - vb.x) * n.x + (va.y - vb.y) * n.y;
+        if (vn > (self._approach.get(contact) || 0)) self._approach.set(contact, vn);
+      });
       this.world.on('post-solve', function (contact, impulse) {
         const fa = contact.getFixtureA(), fb = contact.getFixtureB();
         const ua = fa.getUserData() || {}, ub = fb.getUserData() || {};
@@ -310,8 +431,10 @@
         const ni = impulse.normalImpulses;
         let imp = 0;
         for (let i = 0; i < ni.length; i++) imp = Math.max(imp, ni[i]);
+        const vImp = self._approach.get(contact) || 0;
+        const mult = speedMult(vImp);
         if (other.kind === 'obstacle' && other.hp < Infinity) {
-          const od = imp * TUNE.smashK;
+          const od = imp * TUNE.smashK * mult;
           const ob = self._obsHits.get(other);
           if (!ob || od > ob.d) self._obsHits.set(other, { d: od, fix: carFix === fa ? fb : fa });
         }
@@ -322,7 +445,7 @@
         if (!prev || dv > prev.dv) {
           const wm = contact.getWorldManifold(null);
           const p = wm && wm.points && wm.points[0] ? wm.points[0] : carFix.getBody().getPosition();
-          self._hits.set(blk, { dv, x: p.x, y: p.y, other: other.type || other.kind });
+          self._hits.set(blk, { dv, mult, v: vImp, x: p.x, y: p.y, other: other.type || other.kind });
         }
       });
       this.world.on('begin-contact', function (contact) {
@@ -330,7 +453,8 @@
         const ua = fa.getUserData() || {}, ub = fb.getUserData() || {};
         const nails = ua.type === 'pregos' ? ua : ub.type === 'pregos' ? ub : null;
         const car = ua.kind === 'car' ? ua : ub.kind === 'car' ? ub : null;
-        if (nails && car && car.block && car.block.cat === 'rodas') { /* pregos agora são zonas */ }
+        const air = ua.kind === 'air' ? ua : ub.kind === 'air' ? ub : null;
+        if (air && car && car.block && car.block.attached) self._airHits.push({ a: air.ref, blk: car.block });
       });
     }
 
@@ -359,6 +483,12 @@
         const wp = b.cat === 'rodas' ? b.body.getPosition() : this.chassis.getWorldPoint(Vec2(b.x, b.y));
         const d = Math.hypot(wp.x - x, wp.y - y);
         if (d < radius) this.damage(b, power * 2.4 * (1 - d / radius), wp.x, wp.y, 'explosão');
+      }
+      // balões e drones por perto também estouram
+      for (const a of this.airObs) {
+        if (a.dead || a.type === 'urubu') continue;
+        const p = a.body.getPosition();
+        if (Math.hypot(p.x - x, p.y - y) < radius * 0.8) this._airHits.push({ a, blk: null });
       }
       // reação em cadeia: outros explosivos por perto
       for (const d of this.dynamicObs) {
@@ -445,7 +575,7 @@
       // o voo dura no máximo TUNE.maxFly segundos; só volta a valer depois de pousar
       if (onGround) { if (this.flyT > 0) this.flyLanded = (this.flyLanded || 0) + dt; if (this.flyLanded > 0.5) { this.flyT = 0; this.flyLanded = 0; } }
       else this.flyLanded = 0;
-      if (running && ab.thrust && this.input.turbo && this.fuel > 0) {
+      if (running && ab.thrust && this.input.turbo && this.fuel > 0 && this.zapT <= 0) {
         const a = ch.getAngle();
         ch.applyForceToCenter(Vec2(Math.cos(a) * ab.thrust * M, Math.sin(a) * ab.thrust * M), true);
         this.fuel = Math.max(0, this.fuel - dt);
@@ -469,13 +599,13 @@
     }
 
     // dano num bloco (ou roda) do carro
-    damage(blk, amount, x, y, cause) {
+    damage(blk, amount, x, y, cause, fast) {
       if (this.state !== 'running' || !blk.alive || !blk.attached) return;
       let dmg = amount * (1 - blk.prot);
       if (blk.cat === 'piloto' && this.abil && this.abil.airbag) dmg *= 1 - this.abil.airbag;
       if (dmg < 0.5) return;
       blk.hp = Math.max(0, blk.hp - dmg);
-      this.events.push({ type: 'hit', part: blk.cat, label: LABEL[blk.cat], dmg: Math.round(dmg), x, y, cause });
+      this.events.push({ type: 'hit', part: blk.cat, label: LABEL[blk.cat], dmg: Math.round(dmg), x, y, cause, fast: !!fast });
       if (blk.cat === 'rodas') blk.curGrip = -1; // recalcula a aderência no próximo passo
       if (blk.hp <= 0) this._breakBlock(blk, x, y);
     }
@@ -621,10 +751,12 @@
         ch.applyTorque((gas ? 1 : -1) * TUNE.airTorque * this.totalMass, true);
       }
       this._zones(dt);
+      this._air(dt);
       this._accessories(dt, onGround);
 
       this._hits = new Map();
       this._obsHits = new Map();
+      this._approach = new Map();
       this._pendingNails = null;
       this.world.step(dt, 8, 3);
 
@@ -638,8 +770,9 @@
           eff = h.dv - blk.lastHit.dv + thr;
         }
         blk.lastHit = { t: this.t, dv: h.dv };
-        this.damage(blk, (eff - thr) * TUNE.dmgK[blk.cat], h.x, h.y, h.other);
+        this.damage(blk, (eff - thr) * TUNE.dmgK[blk.cat] * h.mult, h.x, h.y, h.other, h.mult >= 1.8);
       }
+      this._processAir();
       // obstáculos levando pancada
       for (const [ud, h] of this._obsHits) {
         if (h.d < TUNE.smashMin || ud.hp <= 0) continue;

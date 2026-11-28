@@ -126,6 +126,38 @@
       x += def.every * (0.7 + rng() * 0.6) + (o.len || 0) * 0.5;
     }
 
+    // obstáculos aéreos (fases mais avançadas): sempre acima da altura de um carro no chão
+    const air = [];
+    const topo = (a, b) => { let m = -1e9; for (let xx = a; xx <= b; xx += 0.5) m = Math.max(m, heightAt(xx)); return m; };
+    const CLEAR = 4.4; // folga mínima acima do chão
+    if (def.airTypes && Object.keys(def.airTypes).length) {
+      let ax = 55 + rng() * 25;
+      while (ax < L - 30) {
+        const type = pickWeighted(rng, def.airTypes);
+        const o = { type, x: ax, t: T };
+        switch (type) {
+          case 'balao': o.count = 2 + Math.floor(rng() * (1 + T * 3)); o.y = topo(ax - 2, ax + 2 + o.count) + CLEAR + rng() * 3.5; o.power = 5 + T * 4; o.radius = 2.4; break;
+          case 'urubu': o.count = 2 + Math.floor(rng() * 2 + T * 3); o.y = topo(ax - 25, ax + 3) + CLEAR + 0.4 + rng() * 3.5; o.speed = 3 + T * 3; break;
+          case 'viga': o.len = 2.4 + rng() * 1.6 + T; o.y = topo(ax - o.len, ax + o.len) + CLEAR + rng() * 2.5; break;
+          case 'drone': o.range = 2.5 + rng() * 2.5; o.y = topo(ax - 2, ax + 2) + CLEAR + 0.3; o.speed = 1.2 + T * 1.2; o.power = 10 + T * 6; o.radius = 3; o.ph = rng() * 6.28; break;
+          case 'fio': {
+            o.len = 9 + rng() * 8; o.x0 = ax - o.len / 2; o.x1 = ax + o.len / 2;
+            o.yA = heightAt(o.x0) + 5 + rng() * 2.5; o.yB = heightAt(o.x1) + 5 + rng() * 2.5; o.sag = 0.7;
+            // garante a folga ao longo de todo o fio
+            let falta = 0;
+            for (let xx = o.x0; xx <= o.x1; xx += 0.5) {
+              const u = (xx - o.x0) / o.len;
+              falta = Math.max(falta, heightAt(xx) + CLEAR - (o.yA + (o.yB - o.yA) * u - o.sag * 4 * u * (1 - u)));
+            }
+            o.yA += falta; o.yB += falta; o.dmg = 10 + T * 14;
+            break;
+          }
+        }
+        air.push(o);
+        ax += def.airEvery * (0.7 + rng() * 0.6) + (o.len || 0) * 0.5;
+      }
+    }
+
     // moedas em fileiras
     const coins = [];
     let cx = 20;
@@ -140,7 +172,7 @@
     }
 
     return {
-      def, pts, heightAt, slopeAt, obstacles, coins,
+      def, pts, heightAt, slopeAt, obstacles, air, coins,
       startX: 0, finishX: L, endX,
       minY: Math.min(...pts.map(p => p.y)),
       maxY: Math.max(...pts.map(p => p.y))
