@@ -35,26 +35,42 @@
     <div id="version" class="version"></div>
   </section>
 
-  <!-- GARAGEM (montagem livre na grade) -->
+  <!-- GARAGEM: modo MONTAR (grade grande) e modo LOJA (lista detalhada) -->
   <section id="garage" class="screen">
     <header class="topbar">
       <button class="btn icon" data-go="back">←</button>
-      <h2>Garagem</h2>
+      <div class="mode-toggle">
+        <button class="btn small" id="modeBuild">🔧 Montar</button>
+        <button class="btn small" id="modeShop">🛒 Loja</button>
+      </div>
+      <div class="topbar-space"></div>
       <div class="coins"><span class="coin-ico"></span><span class="coin-val">0</span></div>
     </header>
     <div class="garage-body">
-      <div class="garage-left">
-        <div class="editor-wrap"><canvas id="editor" class="editor pixel"></canvas></div>
-        <div id="carInfo" class="car-info"></div>
-        <div class="editor-tools">
-          <button class="btn small" id="toolErase">🧽 Apagar</button>
-          <button class="btn small" id="toolClear">🗑 Limpar</button>
-          <button class="btn primary" id="goRace">▶ CORRER</button>
+      <div id="buildMode" class="build-mode">
+        <div class="build-main">
+          <div class="build-bar">
+            <div id="buildInfo" class="build-info"></div>
+            <button class="btn small" id="toolErase">🧽</button>
+            <button class="btn small" id="toolClear">🗑</button>
+            <button class="btn primary small go" id="goRace">▶ CORRER</button>
+          </div>
+          <div class="editor-wrap"><canvas id="editor" class="editor pixel"></canvas></div>
+        </div>
+        <div class="palette">
+          <div id="palTabs" class="pal-tabs"></div>
+          <div id="palItems" class="pal-items"></div>
         </div>
       </div>
-      <div class="garage-right">
-        <nav id="tabs" class="tabs"></nav>
-        <div id="partList" class="part-list"></div>
+      <div id="shopMode" class="shop-mode">
+        <div class="garage-left">
+          <canvas id="shopCar" class="shop-car pixel"></canvas>
+          <div id="carInfo" class="car-info"></div>
+        </div>
+        <div class="garage-right">
+          <nav id="tabs" class="tabs"></nav>
+          <div id="partList" class="part-list"></div>
+        </div>
       </div>
     </div>
   </section>

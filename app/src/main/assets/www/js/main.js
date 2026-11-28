@@ -79,6 +79,7 @@
   }
 
   // ---------------- garagem: montagem na grade ----------------
+  const EDITOR_PAD = 8;   // margem em volta da grade (espaço para rodas grandes)
   const editor = $('#editor');
   let paint = null; // pintura em andamento (arrastando)
 
@@ -90,7 +91,7 @@
     const sc = Math.min(r.width / editor.width, r.height / editor.height);
     const ox = r.left + (r.width - editor.width * sc) / 2, oy = r.top + (r.height - editor.height * sc) / 2;
     const x = (e.clientX - ox) / sc, y = (e.clientY - oy) / sc;
-    const pad = 14, cell = P.CPX;
+    const pad = EDITOR_PAD, cell = P.CPX;
     const c = Math.floor((x - pad) / cell), rr = Math.floor((y - pad) / cell);
     if (c < 0 || rr < 0 || c >= save.car.cols || rr >= save.car.rows) return null;
     return { c, r: rr };
@@ -180,7 +181,56 @@
     const msgs = v.erros.map(e => `<div class="err">✖ ${e}</div>`).concat(balanceTips(car, st).map(t => `<div class="tip">${t}</div>`));
     if (v.ok && !msgs.length) msgs.push('<div class="ok">✔ Carro pronto pra correr!</div>');
     $('#carInfo').innerHTML = `<div class="ci-stats">${items.map(i => `<span>${i[0]} <b>${i[1]}</b></span>`).join('')}</div>${msgs.join('')}`;
+    // versão curta para o modo montar (uma linha de números + a mensagem mais importante)
+    const curto = [st.kg + ' kg', Math.round(st.power) + ' cv', st.topSpeedKmh + ' km/h', '🛡 ' + Math.round(st.prot * 100) + '%'];
+    $('#buildInfo').innerHTML = `<div class="bi-stats">${curto.map(t => '<b>' + t + '</b>').join(' · ')}</div>${msgs[0] || ''}`;
   }
+
+  // nomes curtos para a paleta
+  const SHORT = { madeira: 'Madeira', ferro: 'Ferro', aco: 'Aço', 'blindado|estrutura': 'Blindado', 'blindado|vidro': 'V. Blindado',
+    filme: 'Filme', box: 'Box', acrilico: 'Acrílico', temperado: 'Temperado',
+    liquidificador: 'Liquidif.', cortador: 'Cortador', 'fusca|motor': 'Fusca', opala: 'Opala', v8: 'V8', jato: 'Turbina',
+    carrinho: 'Carrinho', careca: 'Careca', pneufusca: 'Fusca', offroad: 'Off-road', trator: 'Trator', monstro: 'Monstro',
+    mola: 'Mola', molao: 'Molão', rojao: 'Rojão', foguete: 'Foguete', asalona: 'Asa lona', asaalu: 'Asa alum.',
+    ferrugem: 'Ferrugem', silvertape: 'Silver Tape', spray: 'Spray', chamas: 'Chamas', camuflado: 'Camuflado', cromado: 'Cromado', arcoiris: 'Arco-íris' };
+
+  // paleta do modo montar: só as peças que você tem, com ícones grandes
+  const PAL_TABS = [['estrutura', '🧱'], ['rodas', '🛞'], ['motor', '⚙️'], ['vidro', '🪟'], ['acessorios', '🚀'], ['design', '🎨']];
+  function renderPalette() {
+    const tab = state.palTab || 'estrutura';
+    $('#palTabs').innerHTML = PAL_TABS.map(([k, ic]) => `<div class="pal-tab ${k === tab ? 'active' : ''}" data-pal="${k}">${ic}</div>`).join('');
+    $$('#palTabs .pal-tab').forEach(t => t.addEventListener('click', () => { GR.Audio.click(); state.palTab = t.dataset.pal; renderPalette(); }));
+    const items = GR.PARTS[tab].filter(p => owned(tab, p.id)).map(p => ({ c: tab, p }));
+    if (tab === 'estrutura') items.unshift({ c: 'piloto', p: GR.PILOTO });
+    const html = items.map(({ c, p }) => {
+      const code = c === 'piloto' ? 'piloto' : c + ':' + p.id;
+      const on = c === 'design' ? save.car.design === p.id : state.tool === code;
+      const icon = c === 'design' ? 'estrutura:ferro' : iconFor(c, p);
+      const nome = c === 'piloto' ? 'Piloto' : (SHORT[p.id + '|' + c] || SHORT[p.id] || p.name.split(' ')[0]);
+      return `<div class="pal-item ${on ? 'on' : ''}" data-code="${code}"><canvas class="pixel" data-icon="${icon}" data-design="${c === 'design' ? p.id : ''}"></canvas><span>${nome}</span></div>`;
+    }).join('');
+    $('#palItems').innerHTML = html || '<div class="pal-empty">Nenhuma peça desta categoria ainda. Compre na 🛒 Loja.</div>';
+    $$('#palItems canvas[data-icon]').forEach(cv => drawIcon(cv, cv.dataset.icon, cv.dataset.design || null));
+    $$('#palItems .pal-item').forEach(el => el.addEventListener('click', () => {
+      GR.Audio.click();
+      const code = el.dataset.code;
+      if (code.indexOf('design:') === 0) { save.car.design = code.slice(7); GR.Save.save(); }
+      else state.tool = code;
+      renderPalette(); renderCarInfo();
+      $('#toolErase').classList.toggle('active', state.tool === 'erase');
+    }));
+  }
+
+  function setGarageMode(m) {
+    state.gmode = m;
+    $('#buildMode').classList.toggle('on', m !== 'shop');
+    $('#shopMode').classList.toggle('on', m === 'shop');
+    $('#modeBuild').classList.toggle('on', m !== 'shop');
+    $('#modeShop').classList.toggle('on', m === 'shop');
+    renderGarage();
+  }
+  $('#modeBuild').addEventListener('click', () => { GR.Audio.click(); setGarageMode('build'); });
+  $('#modeShop').addEventListener('click', () => { GR.Audio.click(); setGarageMode('shop'); });
 
   function iconFor(cat, p) {
     if (cat === 'piloto') return 'piloto';
@@ -256,7 +306,13 @@
       const c = i < 0 ? code : code.slice(0, i), id = code.slice(i + 1);
       if (c === 'design') { save.car.design = id; GR.Save.save(); }
       else if (c === 'garagem') { useGarage(id); }
-      else { state.tool = code; toast('Toque na grade para colocar. Toque de novo para tirar.'); }
+      else {
+        // usar uma peça na loja: volta para o modo montar já com ela na mão
+        state.tool = code; state.palTab = c === 'piloto' ? 'estrutura' : c;
+        toast('Toque na grade para colocar. Toque de novo para tirar.');
+        setGarageMode('build');
+        return;
+      }
       renderGarage();
     }));
     $$('#partList [data-buy]').forEach(b => b.addEventListener('click', () => {
@@ -281,7 +337,9 @@
   }
 
   function renderGarage() {
-    renderTabs(); renderParts(); renderCarInfo(); updateCoins();
+    if (!state.gmode) { state.gmode = 'build'; $('#buildMode').classList.add('on'); $('#modeBuild').classList.add('on'); }
+    renderCarInfo(); updateCoins();
+    if (state.gmode === 'shop') { renderTabs(); renderParts(); } else renderPalette();
     $('#toolErase').classList.toggle('active', state.tool === 'erase');
   }
 
@@ -601,7 +659,10 @@
       drawMenuBg(t);
       GR.drawCarGrid($('#menuCar'), save.car, { pad: 10, spin: -t * 6 });
     }
-    if (state.screen === 'garage') GR.drawCarGrid(editor, save.car, { grid: true, com: true, hover: state.hover });
+    if (state.screen === 'garage') {
+      if (state.gmode === 'shop') GR.drawCarGrid($('#shopCar'), save.car, { pad: 10, com: true });
+      else GR.drawCarGrid(editor, save.car, { grid: true, com: true, hover: state.hover, pad: EDITOR_PAD });
+    }
     if (state.screen === 'levels') drawMap(t);
     const race = state.race;
     if (state.screen !== 'hud' || !race) return;
