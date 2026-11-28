@@ -194,19 +194,26 @@
     mola: 'Mola', molao: 'Molão', rojao: 'Rojão', foguete: 'Foguete', asalona: 'Asa lona', asaalu: 'Asa alum.',
     ferrugem: 'Ferrugem', silvertape: 'Silver Tape', spray: 'Spray', chamas: 'Chamas', camuflado: 'Camuflado', cromado: 'Cromado', arcoiris: 'Arco-íris' };
 
+  // nome curto automático: tira o "Tábua de", "Motor de", "Pneu de"... e fica com o essencial
+  function shortName(n) {
+    const t = n.replace(/^(Tábua|Chapa|Placa|Motor|Pneu|Roda|Rodinha|Vidro|Porta|Bloco|Viga|Parede|Lateral|Manta|Pedaço|Caixa|Grade|Cano|Mola|Lona|Garrafa|Asa|Tanque|Galão|Turbina|Elétrico|Compressor|Máquina|Roda de|Pintura)( Dianteiro)? (de |do |da |a )?/i, '');
+    const w = t.split(' ').slice(0, 2).join(' ');
+    return w.length > 12 ? w.split(' ')[0] : w;
+  }
+
   // paleta do modo montar: só as peças que você tem, com ícones grandes
   const PAL_TABS = [['estrutura', '🧱'], ['rodas', '🛞'], ['motor', '⚙️'], ['vidro', '🪟'], ['acessorios', '🚀'], ['design', '🎨']];
   function renderPalette() {
     const tab = state.palTab || 'estrutura';
     $('#palTabs').innerHTML = PAL_TABS.map(([k, ic]) => `<div class="pal-tab ${k === tab ? 'active' : ''}" data-pal="${k}">${ic}</div>`).join('');
     $$('#palTabs .pal-tab').forEach(t => t.addEventListener('click', () => { GR.Audio.click(); state.palTab = t.dataset.pal; renderPalette(); }));
-    const items = GR.PARTS[tab].filter(p => owned(tab, p.id)).map(p => ({ c: tab, p }));
+    const items = GR.PARTS[tab].filter(p => owned(tab, p.id)).sort((a, b) => a.price - b.price).map(p => ({ c: tab, p }));
     if (tab === 'estrutura') items.unshift({ c: 'piloto', p: GR.PILOTO });
     const html = items.map(({ c, p }) => {
       const code = c === 'piloto' ? 'piloto' : c + ':' + p.id;
       const on = c === 'design' ? save.car.design === p.id : state.tool === code;
       const icon = c === 'design' ? 'estrutura:ferro' : iconFor(c, p);
-      const nome = c === 'piloto' ? 'Piloto' : (SHORT[p.id + '|' + c] || SHORT[p.id] || p.name.split(' ')[0]);
+      const nome = c === 'piloto' ? 'Piloto' : (SHORT[p.id + '|' + c] || SHORT[p.id] || shortName(p.name));
       return `<div class="pal-item ${on ? 'on' : ''}" data-code="${code}"><canvas class="pixel" data-icon="${icon}" data-design="${c === 'design' ? p.id : ''}"></canvas><span>${nome}</span></div>`;
     }).join('');
     $('#palItems').innerHTML = html || '<div class="pal-empty">Nenhuma peça desta categoria ainda. Compre na 🛒 Loja.</div>';
@@ -257,7 +264,13 @@
   function partLines(cat, p) {
     switch (cat) {
       case 'estrutura': case 'vidro': return [['Peso', kg(p.mass) + ' kg'], ['Resist.', p.hp + ' HP'], ['Prot.', Math.round(p.prot * 100) + '%']];
-      case 'acessorios': return [p.jump ? ['Pulo', p.jump + ' m/s'] : p.thrust ? ['Empurrão', p.thrust] : ['Sustentação', p.lift], p.fuel ? ['Combustível', p.fuel + ' s'] : null, ['Peso', kg(p.mass) + ' kg'], ['Resist.', p.hp + ' HP']].filter(Boolean);
+      case 'acessorios': {
+        const fx = p.jump ? ['Pulo', p.jump + ' m/s'] : p.thrust ? ['Empurrão', p.thrust] : p.lift ? ['Sustentação', p.lift]
+          : p.fuelExtra ? ['Combustível', '+' + p.fuelExtra + ' s'] : p.stab ? ['Estabilidade', '+' + Math.round(p.stab * 100) + '%']
+          : p.magnet ? ['Ímã', p.magnet + ' m'] : p.boost ? ['Potência', '+' + Math.round(p.boost * 100) + '%']
+          : p.airbag ? ['Piloto', '-' + Math.round(p.airbag * 100) + '% dano'] : ['Efeito', 'peso extra'];
+        return [fx, p.fuel ? ['Combustível', p.fuel + ' s'] : null, ['Peso', kg(p.mass) + ' kg'], ['Resist.', p.hp + ' HP']].filter(Boolean);
+      }
       case 'motor': return [['Potência', p.torque + ' cv'], ['Giro', fmt(p.speed * 100) + ' rpm'], ['Peso', kg(p.mass) + ' kg'], ['Resist.', p.hp + ' HP']];
       case 'rodas': return [['Tamanho', (p.radius * 2).toFixed(2) + ' m'], ['Aderência', p.grip.toFixed(2)], ['Peso', kg(p.mass) + ' kg'], ['Resist.', p.hp + ' HP']];
       case 'design': {
@@ -275,13 +288,13 @@
 
   function renderTabs() {
     $('#tabs').innerHTML = GR.CATEGORIES.map(c =>
-      `<div class="tab ${c.key === state.tab ? 'active' : ''}" data-tab="${c.key}"><span class="ti">${c.icon}</span>${c.label}</div>`).join('');
+      `<div class="tab ${c.key === state.tab ? 'active' : ''}" data-tab="${c.key}"><span class="ti">${c.icon}</span>${c.label}<small class="tcount">${(save.owned[c.key] || []).length}/${GR.PARTS[c.key].length}</small></div>`).join('');
     $$('#tabs .tab').forEach(t => t.addEventListener('click', () => { GR.Audio.click(); state.tab = t.dataset.tab; renderGarage(); }));
   }
 
   function renderParts() {
     const cat = state.tab;
-    let list = GR.PARTS[cat].map(p => ({ cat, p }));
+    let list = GR.PARTS[cat].slice().sort((a, b) => a.price - b.price).map(p => ({ cat, p }));
     if (cat === 'estrutura') list.unshift({ cat: 'piloto', p: Object.assign({ desc: 'Obrigatório. Só cabe um. Proteja bem: se ele cair, acabou!', price: 0 }, GR.PILOTO) });
     $('#partList').innerHTML = list.map(({ cat: c, p }) => {
       const code = c === 'piloto' ? 'piloto' : c + ':' + p.id;

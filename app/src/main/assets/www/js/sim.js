@@ -264,15 +264,22 @@
       this.pilot = this.blocks.find(b => b.cat === 'piloto');
       this.liveWheels = this.wheels.filter(w => w.alive && w.attached);
       // acessórios que continuam presos e inteiros
-      const ab = { jump: 0, thrust: 0, fuel: 0, lift: 0 };
+      const ab = { jump: 0, thrust: 0, fuel: 0, lift: 0, fuelExtra: 0, stab: 0, magnet: 0, boost: 0, airbag: 0 };
       for (const b of this.blocks) {
         if (!b.alive || !b.attached || b.cat !== 'acessorios') continue;
         const p = b.part;
         if (p.jump) ab.jump = Math.max(ab.jump, p.jump);
         if (p.thrust) { ab.thrust += p.thrust; ab.fuel += p.fuel; }
         if (p.lift) ab.lift += p.lift;
+        if (p.fuelExtra) ab.fuelExtra += p.fuelExtra;
+        if (p.stab) ab.stab += p.stab;
+        if (p.magnet) ab.magnet = Math.max(ab.magnet, p.magnet);
+        if (p.boost) ab.boost += p.boost;
+        if (p.airbag) ab.airbag = Math.max(ab.airbag, p.airbag);
       }
       ab.thrust = Math.min(ab.thrust, 24); ab.lift = Math.min(ab.lift, 4);
+      if (ab.thrust) ab.fuel += ab.fuelExtra; else ab.fuel = 0;
+      ab.stab = Math.min(ab.stab, 1.5); ab.boost = Math.min(ab.boost, 0.4);
       ab.canFly = ab.thrust > 0 && ab.lift > 0;
       this.abil = ab;
       if (this.fuel === undefined) this.fuel = ab.fuel;
@@ -464,7 +471,8 @@
     // dano num bloco (ou roda) do carro
     damage(blk, amount, x, y, cause) {
       if (this.state !== 'running' || !blk.alive || !blk.attached) return;
-      const dmg = amount * (1 - blk.prot);
+      let dmg = amount * (1 - blk.prot);
+      if (blk.cat === 'piloto' && this.abil && this.abil.airbag) dmg *= 1 - this.abil.airbag;
       if (dmg < 0.5) return;
       blk.hp = Math.max(0, blk.hp - dmg);
       this.events.push({ type: 'hit', part: blk.cat, label: LABEL[blk.cat], dmg: Math.round(dmg), x, y, cause });
@@ -573,7 +581,7 @@
       }
       maxW *= 1 + Math.min(0.25, (this.engines.length - 1) * 0.08);
       const nW = Math.max(1, this.liveWheels.length);
-      const torque = power * (1 + s.design.power) * TUNE.torqueScale / nW;
+      const torque = power * (1 + s.design.power + (this.abil ? this.abil.boost : 0)) * TUNE.torqueScale / nW;
       const vx = ch.getLinearVelocity().x;
 
       // contato das rodas com o chão
@@ -603,6 +611,10 @@
       if (onGround && Math.abs(ang) > TUNE.wheelieAngle) {
         const ex = Math.abs(ang) - TUNE.wheelieAngle;
         ch.applyTorque(-Math.sign(ang) * ex * TUNE.wheelieAssist * this.totalMass, true);
+      }
+      // giroscópio: puxa o carro de volta para ficar de pé
+      if (this.abil && this.abil.stab && Math.abs(ang) > 0.2) {
+        ch.applyTorque((-ang * 6 - ch.getAngularVelocity() * 1.2) * this.abil.stab * this.totalMass, true);
       }
       // controle no ar: acelerar empina, freio abaixa o bico
       if (this.airT > 0.12 && (gas || brake) && !this.flying) {
@@ -664,12 +676,13 @@
       const pos = ch.getPosition();
       if (pos.x > this.maxX) this.maxX = pos.x;
       const coins = this.level.coins;
-      while (this.coinIdx < coins.length && coins[this.coinIdx].x < pos.x - 4) this.coinIdx++;
-      for (let i = this.coinIdx; i < coins.length && coins[i].x < pos.x + 3; i++) {
+      while (this.coinIdx < coins.length && coins[this.coinIdx].x < pos.x - 7) this.coinIdx++;
+      for (let i = this.coinIdx; i < coins.length && coins[i].x < pos.x + 6; i++) {
         const c = coins[i];
         if (c.taken) continue;
         const dx = c.x - pos.x, dy = c.y - pos.y;
-        if (Math.abs(dx) < this.halfW + 0.4 && Math.abs(dy) < 1.6) {
+        const ima = this.abil ? this.abil.magnet : 0;
+        if (Math.abs(dx) < this.halfW + 0.4 + ima && Math.abs(dy) < 1.6 + ima) {
           c.taken = true;
           this.coins += 1;
           this.events.push({ type: 'coin', x: c.x, y: c.y });

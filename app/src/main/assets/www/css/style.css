@@ -251,3 +251,4 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
   .shop-mode.on { flex-direction: column; }
   .shop-mode .garage-left { width: 100%; }
 }
+.tab .tcount { display: block; font-size: 10px; opacity: 0.8; }

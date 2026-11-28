@@ -28,165 +28,301 @@
   const K = '#1c1712';   // contorno escuro
 
   // ---------- blocos da carroceria (12x12) ----------
-  function metalColors(design, mat) {
-    const [base, light, dark] = design.colors;
-    if (mat === 'blindado') return [mix(base, '#3a3f44', 0.55), mix(light, '#5d646b', 0.55), mix(dark, '#16191c', 0.5)];
-    if (mat === 'aco') return [mix(base, '#7d8a96', 0.25), mix(light, '#c5ced6', 0.25), mix(dark, '#3a434b', 0.25)];
+  // cores de metal pintável: vêm da pintura, puxadas para a cor do material
+  function metalColors(design, part) {
+    let [base, light, dark] = design.colors;
+    if (part.tint) { base = mix(base, part.tint, 0.35); light = mix(light, part.tint, 0.35); dark = mix(dark, part.tint, 0.35); }
+    if (part.style === 'armor') return [mix(base, '#3a3f44', 0.55), mix(light, '#5d646b', 0.55), mix(dark, '#16191c', 0.5)];
+    if (part.style === 'brace') return [mix(base, '#7d8a96', 0.25), mix(light, '#c5ced6', 0.25), mix(dark, '#3a434b', 0.25)];
     return [base, light, dark];
   }
 
-  // detalhes da pintura (chamas, camuflado, fita, arco-íris) por cima do metal
-  function paintDecal(g, design, c, r, x0, y0) {
+  // detalhes da pintura por cima do metal
+  function paintDecal(g, d, c, r, x0, y0) {
     const R = rng((c + 3) * 73 + (r + 5) * 197);
-    if (design.flames) {
-      const cols = ['#ffd200', '#ff8a00', '#e23b00'];
-      for (let i = 0; i < 4; i++) {
-        const fx = x0 + 2 + Math.floor(R() * 7), fy = y0 + 4 + Math.floor(R() * 5);
-        g.rect(fx, fy, 3, 1, cols[i % 3]); g.rect(fx + 1, fy - 1, 2, 1, cols[(i + 1) % 3]); g.px(fx + 3, fy - 2, cols[0]);
+    const [A, B, D] = d.colors;
+    switch (d.pattern) {
+      case 'rust':
+        for (let i = 0; i < 3; i++) g.rect(x0 + 2 + Math.floor(R() * 7), y0 + 2 + Math.floor(R() * 7), 2, 1, '#6e3519');
+        break;
+      case 'flames': {
+        const cols = d.flameCols || ['#ffd200', '#ff8a00', '#e23b00'];
+        for (let i = 0; i < 4; i++) {
+          const fx = x0 + 2 + Math.floor(R() * 7), fy = y0 + 4 + Math.floor(R() * 5);
+          g.rect(fx, fy, 3, 1, cols[i % 3]); g.rect(fx + 1, fy - 1, 2, 1, cols[(i + 1) % 3]); g.px(fx + 3, fy - 2, cols[0]);
+        }
+        break;
       }
-    }
-    if (design.camo) {
-      for (let i = 0; i < 4; i++) g.rect(x0 + 1 + Math.floor(R() * 8), y0 + 1 + Math.floor(R() * 8), 2 + Math.floor(R() * 2), 2, i % 2 ? '#2f3a1c' : '#8a7a4a');
-    }
-    if (design.tape && (c + r) % 2 === 0) {
-      for (let i = 0; i < 10; i++) { g.px(x0 + 1 + i, y0 + 1 + i, '#c8ccd0'); g.px(x0 + 2 + i > x0 + 10 ? x0 + 10 : x0 + 2 + i, y0 + 1 + i, '#e3e6e8'); }
-    }
-    if (design.rainbow) {
-      const arco = ['#e74c3c', '#f39c12', '#f1c40f', '#2ecc71', '#3498db', '#8e44ad'];
-      g.rect(x0 + 1, y0 + 1, 10, 10, arco[(r + c) % arco.length]);
-      g.rect(x0 + 1, y0 + 1, 10, 1, shade(arco[(r + c) % arco.length], 0.35));
+      case 'camo': {
+        const cols = d.camoCols || ['#2f3a1c', '#8a7a4a', '#6b7f3a'];
+        for (let i = 0; i < 4; i++) g.rect(x0 + 1 + Math.floor(R() * 8), y0 + 1 + Math.floor(R() * 8), 2 + Math.floor(R() * 2), 2, cols[i % cols.length]);
+        break;
+      }
+      case 'tape':
+        if ((c + r) % 2 === 0) for (let i = 0; i < 10; i++) { g.px(x0 + 1 + i, y0 + 1 + i, B); if (i < 9) g.px(x0 + 2 + i, y0 + 1 + i, shade(B, 0.2)); }
+        break;
+      case 'rainbow': {
+        const arco = d.id === 'arcoirisneon' ? ['#ff4a9a', '#ffcd38', '#3aff6a', '#41a6f6', '#b04aff'] : ['#e74c3c', '#f39c12', '#f1c40f', '#2ecc71', '#3498db', '#8e44ad'];
+        const col = arco[(r + c) % arco.length];
+        g.rect(x0 + 1, y0 + 1, 10, 10, col); g.rect(x0 + 1, y0 + 1, 10, 1, shade(col, 0.35));
+        break;
+      }
+      case 'stripes': g.rect(x0 + 1, y0 + 4, 10, 1, B); g.rect(x0 + 1, y0 + 7, 10, 1, B); break;
+      case 'dots': for (let i = 0; i < 3; i++) { const x = x0 + 2 + Math.floor(R() * 7), y = y0 + 2 + Math.floor(R() * 7); g.rect(x, y, 2, 2, B); } break;
+      case 'checker': for (let yy = 0; yy < 3; yy++) for (let xx = 0; xx < 3; xx++) if ((xx + yy + c + r) % 2) g.rect(x0 + 1 + xx * 3 + (xx === 2 ? 1 : 0), y0 + 1 + yy * 3 + (yy === 2 ? 1 : 0), 3, 3, B); break;
+      case 'zebra': for (let i = 0; i < 3; i++) { const o = (i * 4 + c * 2) % 10; for (let k = 0; k < 10; k++) { const x = x0 + 1 + ((o + k) % 10), y = y0 + 1 + k; g.px(x, y, B); } } break;
+      case 'onca': for (let i = 0; i < 3; i++) { const x = x0 + 2 + Math.floor(R() * 6), y = y0 + 2 + Math.floor(R() * 6); g.rect(x, y, 3, 2, D); g.px(x + 1, y, A); } break;
+      case 'chrome': g.rect(x0 + 2, y0 + 3, 7, 1, B); g.rect(x0 + 3, y0 + 4, 3, 1, '#ffffff'); break;
     }
   }
 
-  function drawStructure(g, id, design, c, r, x0, y0) {
-    if (id === 'madeira') {
-      g.rect(x0, y0, 12, 12, K);
-      for (let row = 0; row < 3; row++) {
-        const yy = y0 + 1 + row * 4 - (row === 2 ? 1 : 0);
-        g.rect(x0 + 1, yy, 10, 3, '#a8703a');
-        g.rect(x0 + 1, yy, 10, 1, '#c8955a');
-        g.rect(x0 + 1, yy + 2, 10, 1, '#7a4a22');
-      }
-      g.px(x0 + 2, y0 + 2, '#4a4a4a'); g.px(x0 + 9, y0 + 2, '#4a4a4a'); g.px(x0 + 2, y0 + 9, '#4a4a4a'); g.px(x0 + 9, y0 + 9, '#4a4a4a');
-      g.px(x0 + 5, y0 + 6, '#6a3f1c'); g.px(x0 + 6, y0 + 6, '#6a3f1c');
-      return;
-    }
-    const [A, B, a] = metalColors(design, id);
+  function frame(g, x0, y0, A, B, a) {
     g.rect(x0, y0, 12, 12, K);
     g.rect(x0 + 1, y0 + 1, 10, 10, A);
     g.rect(x0 + 1, y0 + 1, 10, 1, B); g.rect(x0 + 1, y0 + 1, 1, 10, B);
     g.rect(x0 + 1, y0 + 10, 10, 1, a); g.rect(x0 + 10, y0 + 1, 1, 10, a);
+  }
+
+  function drawStructure(g, part, design, c, r, x0, y0) {
+    const pal = part.pal || ['#888', '#aaa', '#555'];
+    const [A, B, a] = pal;
+    const P = (x, y, col) => g.px(x0 + x, y0 + y, col), Rc = (x, y, w, h, col) => g.rect(x0 + x, y0 + y, w, h, col);
+    switch (part.style) {
+      case 'wood':
+        Rc(0, 0, 12, 12, K);
+        for (let row = 0; row < 3; row++) { const yy = 1 + row * 4 - (row === 2 ? 1 : 0); Rc(1, yy, 10, 3, A); Rc(1, yy, 10, 1, B); Rc(1, yy + 2, 10, 1, a); }
+        P(2, 2, '#4a4a4a'); P(9, 2, '#4a4a4a'); P(2, 9, '#4a4a4a'); P(9, 9, '#4a4a4a'); P(5, 6, a); P(6, 6, a);
+        return;
+      case 'foam':
+        frame(g, x0, y0, A, B, a);
+        for (let i = 0; i < 6; i++) P(2 + (i * 3) % 8, 2 + Math.floor(i * 1.6) % 8, a);
+        return;
+      case 'cardboard':
+        frame(g, x0, y0, A, B, a);
+        for (let x = 2; x < 10; x += 2) Rc(x, 2, 1, 8, a);
+        Rc(1, 5, 10, 2, '#c8ccd0');
+        return;
+      case 'bamboo':
+        Rc(0, 0, 12, 12, K);
+        for (let i = 0; i < 3; i++) { Rc(1 + i * 4, 1, 3, 10, A); Rc(1 + i * 4, 1, 1, 10, B); Rc(1 + i * 4, 4 + (i % 2) * 2, 3, 1, a); Rc(1 + i * 4, 8 - (i % 2), 3, 1, a); }
+        return;
+      case 'brick':
+        Rc(0, 0, 12, 12, '#d8cfc0');
+        for (let row = 0; row < 4; row++) {
+          const y = row * 3, off = (row % 2) * 3;
+          for (let x = -off; x < 12; x += 6) { const x0b = Math.max(0, x), x1b = Math.min(12, x + 5); if (x1b > x0b) { Rc(x0b, y, x1b - x0b, 2, A); Rc(x0b, y, x1b - x0b, 1, B); } }
+        }
+        Rc(0, 0, 12, 1, K); Rc(0, 11, 12, 1, K); Rc(0, 0, 1, 12, K); Rc(11, 0, 1, 12, K);
+        return;
+      case 'mesh':
+        for (let i = 0; i < 12; i += 3) { Rc(i, 0, 1, 12, A); Rc(0, i, 12, 1, A); }
+        Rc(0, 0, 12, 1, K); Rc(0, 11, 12, 1, K); Rc(0, 0, 1, 12, K); Rc(11, 0, 1, 12, K);
+        return;
+      case 'tank':
+        frame(g, x0, y0, A, B, a);
+        Rc(1, 3, 10, 1, a); Rc(1, 7, 10, 1, a);
+        return;
+      case 'mattress':
+        frame(g, x0, y0, A, B, a);
+        for (let k = 0; k < 4; k++) { P(3 + (k % 2) * 5, 3 + Math.floor(k / 2) * 5, a); P(4 + (k % 2) * 5, 4 + Math.floor(k / 2) * 5, '#c04a6a'); }
+        return;
+      case 'pipe':
+        Rc(0, 0, 12, 12, K);
+        for (let i = 0; i < 2; i++) { Rc(1, 1 + i * 5, 10, 4, A); Rc(1, 1 + i * 5, 10, 1, B); Rc(1, 4 + i * 5, 10, 1, a); }
+        Rc(1, 10, 10, 1, '#5a5a5a');
+        return;
+      case 'appliance':
+        frame(g, x0, y0, A, B, a);
+        if (part.id === 'fogao') { for (const [x, y] of [[3, 3], [7, 3], [3, 7], [7, 7]]) { Rc(x, y, 2, 2, '#2a2a2a'); } }
+        else { Rc(9, 3, 1, 6, '#8a95a0'); P(3, 3, '#d62c1a'); P(4, 4, '#ffcd38'); }
+        return;
+      case 'concrete':
+        frame(g, x0, y0, A, B, a);
+        for (let i = 0; i < 8; i++) P(2 + (i * 5) % 8, 2 + (i * 3) % 8, i % 2 ? a : B);
+        return;
+      case 'tires':
+        Rc(0, 0, 12, 12, K);
+        for (let i = 0; i < 3; i++) { Rc(1, 1 + i * 4 - (i === 2 ? 1 : 0), 10, 3, A); Rc(2, 2 + i * 4 - (i === 2 ? 1 : 0), 8, 1, '#0c0c0c'); Rc(1, 1 + i * 4 - (i === 2 ? 1 : 0), 10, 1, B); }
+        return;
+      case 'rubber':
+        frame(g, x0, y0, A, B, a);
+        for (let x = 2; x < 10; x += 3) Rc(x, 2, 1, 8, '#101010');
+        return;
+      case 'carbon':
+        frame(g, x0, y0, A, B, a);
+        for (let y = 1; y < 11; y++) for (let x = 1; x < 11; x++) if (((x >> 1) + (y >> 1)) % 2) P(x, y, a);
+        Rc(2, 2, 7, 1, B);
+        if (part.id === 'nave') { P(5, 6, '#41a6f6'); P(6, 6, '#73eff7'); }
+        return;
+    }
+    // metais pintáveis: metal, plate (chapa xadrez), brace (viga), armor (blindagem)
+    const [MA, MB, Ma] = metalColors(design, part);
+    frame(g, x0, y0, MA, MB, Ma);
     paintDecal(g, design, c, r, x0, y0);
-    const rivet = shade(B, 0.3);
-    if (id === 'ferro') {
-      for (const [xx, yy] of [[2, 2], [9, 2], [2, 9], [9, 9]]) g.px(x0 + xx, y0 + yy, rivet);
-    } else if (id === 'aco') {
-      for (let i = 2; i < 10; i++) { g.px(x0 + i, y0 + i, a); g.px(x0 + 11 - i, y0 + i, a); }
-      g.px(x0 + 2, y0 + 2, rivet); g.px(x0 + 9, y0 + 9, rivet);
-    } else if (id === 'blindado') {
-      g.rect(x0 + 1, y0 + 5, 10, 1, a); g.rect(x0 + 1, y0 + 6, 10, 1, B);
-      for (const [xx, yy] of [[2, 2], [5, 2], [9, 2], [2, 8], [5, 8], [9, 8]]) g.px(x0 + xx, y0 + yy, rivet);
+    const rivet = shade(MB, 0.3);
+    if (part.style === 'metal') {
+      for (const [xx, yy] of [[2, 2], [9, 2], [2, 9], [9, 9]]) P(xx, yy, rivet);
+    } else if (part.style === 'plate') {
+      for (let y = 2; y < 10; y += 3) for (let x = 2 + (y % 2); x < 10; x += 3) { P(x, y, MB); P(x + 1, y + 1, Ma); }
+    } else if (part.style === 'brace') {
+      for (let i = 2; i < 10; i++) { P(i, i, Ma); P(11 - i, i, Ma); }
+      P(2, 2, rivet); P(9, 9, rivet);
+      if (part.id === 'trilho' || part.id === 'vigah') { Rc(1, 5, 10, 2, Ma); }
+    } else if (part.style === 'armor') {
+      Rc(1, 5, 10, 1, Ma); Rc(1, 6, 10, 1, MB);
+      for (const [xx, yy] of [[2, 2], [5, 2], [9, 2], [2, 8], [5, 8], [9, 8]]) P(xx, yy, rivet);
+      if (part.id === 'cofre') { Rc(4, 3, 4, 4, Ma); P(5, 4, '#ffcd38'); P(6, 5, '#ffcd38'); }
+      if (part.id === 'casco' || part.id === 'tanque') for (let x = 2; x < 10; x += 2) P(x, 9, rivet);
     }
   }
 
-  const GLASS = {
-    filme: { f: '#8f8f8f', g: 'rgba(220,240,255,0.45)', s: 'rgba(255,255,255,0.8)' },
-    box: { f: '#7a8a90', g: 'rgba(190,220,230,0.75)', s: 'rgba(255,255,255,0.6)', ridges: true },
-    acrilico: { f: '#5b6b75', g: 'rgba(160,220,255,0.55)', s: 'rgba(255,255,255,0.85)' },
-    temperado: { f: '#2b3a44', g: 'rgba(80,160,220,0.6)', s: 'rgba(220,245,255,0.9)' },
-    blindado: { f: '#1f2a24', g: 'rgba(60,110,90,0.75)', s: 'rgba(200,240,220,0.7)', thick: true }
-  };
-  function drawGlass(g, id, x0, y0) {
-    const p = GLASS[id] || GLASS.filme;
+  function drawGlass(g, p, x0, y0) {
     g.rect(x0, y0, 12, 12, K);
-    g.rect(x0 + 1, y0 + 1, 10, 10, p.f);
+    g.rect(x0 + 1, y0 + 1, 10, 10, p.f || '#888');
     const m = p.thick ? 3 : 2;
     g.x.clearRect(x0 + m, y0 + m, 12 - 2 * m, 12 - 2 * m);
-    g.rect(x0 + m, y0 + m, 12 - 2 * m, 12 - 2 * m, p.g);
+    g.rect(x0 + m, y0 + m, 12 - 2 * m, 12 - 2 * m, p.g || 'rgba(200,230,255,0.5)');
     if (p.ridges) for (let xx = x0 + m; xx < x0 + 12 - m; xx += 2) g.rect(xx, y0 + m, 1, 12 - 2 * m, 'rgba(255,255,255,0.35)');
-    for (let i = 0; i < 4; i++) g.px(x0 + 8 - i - (m - 2), y0 + m + i, p.s);
-    if (id === 'filme') { g.px(x0 + 1, y0 + 1, '#cfd3d6'); g.px(x0 + 10, y0 + 10, '#cfd3d6'); }
+    if (p.net) for (let i = m; i < 12 - m; i += 2) { g.rect(x0 + i, y0 + m, 1, 12 - 2 * m, 'rgba(140,150,160,0.8)'); g.rect(x0 + m, y0 + i, 12 - 2 * m, 1, 'rgba(140,150,160,0.8)'); }
+    for (let i = 0; i < 4; i++) g.px(x0 + 8 - i - (m - 2), y0 + m + i, p.s || '#fff');
   }
 
   function drawPilot(g, x0, y0) {
-    // banco
     g.rect(x0 + 1, y0 + 9, 10, 3, K); g.rect(x0 + 2, y0 + 10, 8, 1, '#8c1d1d');
     g.rect(x0 + 1, y0 + 3, 3, 7, K); g.rect(x0 + 2, y0 + 4, 1, 6, '#8c1d1d');
-    // corpo (macacão azul)
     g.rect(x0 + 4, y0 + 6, 5, 4, '#2c5aa0'); g.rect(x0 + 4, y0 + 6, 5, 1, '#3d73c4');
-    // braço e volante
     g.rect(x0 + 8, y0 + 7, 2, 1, '#2c5aa0'); g.px(x0 + 10, y0 + 7, '#e0a87a');
     g.rect(x0 + 10, y0 + 5, 1, 4, '#3a3a3a');
-    // cabeça + capacete amarelo + óculos
     g.rect(x0 + 4, y0 + 1, 5, 5, K);
     g.rect(x0 + 5, y0 + 2, 3, 3, '#e0a87a');
     g.rect(x0 + 4, y0 + 1, 5, 2, '#f2c12e'); g.rect(x0 + 5, y0 + 1, 3, 1, '#ffe27a');
     g.rect(x0 + 7, y0 + 3, 2, 1, '#22333b'); g.px(x0 + 8, y0 + 3, '#9fe3ff');
   }
 
-  function drawEngine(g, id, x0, y0) {
+  function drawEngine(g, part, x0, y0) {
     const R = (x, y, w, h, c) => g.rect(x0 + x, y0 + y, w, h, c);
-    switch (id) {
-      case 'liquidificador':
-        R(3, 0, 6, 7, K); R(4, 1, 4, 5, '#cfe8f5'); R(7, 1, 1, 5, '#9cc8e0'); R(5, 3, 2, 1, '#8a8f94');
-        R(2, 7, 8, 4, K); R(3, 8, 6, 2, '#e6e6e6'); R(5, 9, 1, 1, '#e74c3c'); R(1, 11, 10, 1, K);
+    const C = part.color || '#888', CL = shade(C, 0.3), CD = shade(C, -0.35);
+    switch (part.style) {
+      case 'blender':
+        R(3, 0, 6, 7, K); R(4, 1, 4, 5, part.id === 'espremedor' ? '#ffd08a' : '#cfe8f5'); R(7, 1, 1, 5, '#9cc8e0'); R(5, 3, 2, 1, '#8a8f94');
+        R(2, 7, 8, 4, K); R(3, 8, 6, 2, C); R(5, 9, 1, 1, '#e74c3c'); R(1, 11, 10, 1, K);
         break;
-      case 'cortador':
-        R(2, 2, 8, 5, K); R(3, 3, 6, 3, '#c0392b'); R(3, 3, 6, 1, '#e05a4a');
+      case 'mower':
+        R(2, 2, 8, 5, K); R(3, 3, 6, 3, C); R(3, 3, 6, 1, CL);
         R(1, 7, 10, 4, K); R(2, 8, 8, 2, '#7f8c8d'); R(5, 8, 1, 2, '#2b2b2b'); R(9, 1, 1, 3, '#3a3a3a');
         R(0, 11, 12, 1, '#5a5a5a');
         break;
-      case 'fusca':
-        R(1, 2, 10, 9, K); R(2, 3, 8, 7, '#8e9aa6'); R(2, 3, 8, 1, '#b7c2cc');
-        for (let i = 3; i < 10; i += 2) R(i, 5, 1, 4, '#5f6b76');
+      case 'boxer':
+        R(1, 2, 10, 9, K); R(2, 3, 8, 7, C); R(2, 3, 8, 1, CL);
+        for (let i = 3; i < 10; i += 2) R(i, 5, 1, 4, CD);
         R(4, 0, 4, 2, K); R(5, 1, 2, 1, '#4a4a4a');
         break;
-      case 'opala':
-        R(0, 3, 12, 8, K); R(1, 4, 10, 6, '#2e6da4'); R(1, 4, 10, 1, '#4f8fcc');
+      case 'inline6':
+        R(0, 3, 12, 8, K); R(1, 4, 10, 6, C); R(1, 4, 10, 1, CL);
         for (let i = 1; i < 11; i += 2) R(i, 2, 1, 2, '#d9d9d9');
-        R(4, 0, 4, 2, K); R(5, 0, 2, 1, '#5a5a5a'); R(2, 8, 8, 1, '#1d4a73');
+        R(4, 0, 4, 2, K); R(5, 0, 2, 1, '#5a5a5a'); R(2, 8, 8, 1, CD);
         break;
       case 'v8':
         R(0, 4, 12, 8, K); R(1, 5, 10, 6, '#b7b7b7'); R(1, 5, 10, 1, '#f2f2f2'); R(1, 9, 10, 1, '#7d8790');
-        R(3, 1, 6, 4, K); R(4, 2, 4, 2, '#d62c1a'); R(5, 0, 2, 1, '#8a8a8a');
+        R(3, 1, 6, 4, K); R(4, 2, 4, 2, C === '#b7b7b7' ? '#d62c1a' : C); R(5, 0, 2, 1, '#8a8a8a');
         R(0, 7, 1, 3, '#9aa'); R(11, 7, 1, 3, '#9aa');
+        if (part.id === 'v8blower') { R(1, 1, 3, 3, K); R(2, 2, 1, 1, C); R(8, 1, 3, 3, K); R(9, 2, 1, 1, C); }
         break;
-      case 'jato':
+      case 'jet':
         R(0, 3, 12, 7, K); R(1, 4, 10, 5, '#9aa3ab'); R(1, 4, 10, 1, '#dfe5ea'); R(1, 8, 10, 1, '#5d666e');
         R(10, 3, 2, 7, '#3a3a3a'); R(10, 5, 1, 3, '#c0c6cc');
-        R(0, 4, 1, 5, '#f39c12'); R(3, 10, 6, 2, '#5a5a5a');
+        R(0, 4, 1, 5, C); R(3, 10, 6, 2, '#5a5a5a'); R(4, 5, 3, 1, C);
         break;
+      case 'electric':
+        R(1, 2, 10, 9, K); R(2, 3, 8, 7, C); R(2, 3, 8, 1, CL); R(2, 9, 8, 1, CD);
+        R(5, 4, 2, 2, '#ffcd38'); R(4, 6, 2, 1, '#ffcd38'); R(6, 6, 1, 2, '#ffcd38');
+        R(0, 5, 1, 3, '#c87a3a'); R(11, 5, 1, 3, '#c87a3a');
+        break;
+      case 'moto':
+        R(2, 1, 7, 8, K); R(3, 2, 5, 6, C);
+        for (let y = 2; y < 8; y += 2) R(2, y, 7, 1, '#8a95a0');
+        R(1, 8, 10, 3, K); R(2, 9, 8, 1, '#5a5a5a'); R(9, 4, 3, 1, '#9aa');
+        break;
+      case 'outboard':
+        R(3, 0, 6, 6, K); R(4, 1, 4, 4, C); R(4, 1, 4, 1, CL);
+        R(5, 6, 2, 4, '#3a3a3a'); R(2, 10, 8, 2, K); R(3, 10, 2, 1, '#c9a227'); R(7, 10, 2, 1, '#c9a227');
+        break;
+      case 'diesel':
+        R(0, 3, 11, 9, K); R(1, 4, 9, 7, C); R(1, 4, 9, 1, CL); R(1, 9, 9, 1, CD);
+        for (let i = 2; i < 9; i += 2) R(i, 6, 1, 2, CD);
+        R(9, 0, 3, 5, K); R(10, 0, 1, 4, '#3a3a3a');
+        break;
+      case 'radial':
+        for (let k = 0; k < 9; k++) { const an = k / 9 * Math.PI * 2; R(Math.round(5 + Math.cos(an) * 4), Math.round(5 + Math.sin(an) * 4), 2, 2, k % 2 ? C : CD); }
+        R(4, 4, 4, 4, K); R(5, 5, 2, 2, '#c0392b');
+        break;
+      case 'steam':
+        R(1, 3, 10, 8, K); R(2, 4, 8, 6, C); R(2, 4, 8, 1, CL); R(2, 7, 8, 1, CD);
+        R(7, 0, 3, 4, K); R(8, 0, 1, 3, '#3a3a3a'); R(3, 6, 2, 2, '#ff6a00'); R(1, 11, 10, 1, '#5a3a1a');
+        break;
+      case 'hamster':
+        for (let k = 0; k < 16; k++) { const an = k / 16 * Math.PI * 2; g.px(x0 + Math.round(6 + Math.cos(an) * 5), y0 + Math.round(6 + Math.sin(an) * 5), '#9aa3ab'); }
+        R(4, 6, 4, 3, C); R(7, 6, 1, 1, '#ff9ab0'); R(5, 5, 2, 1, C); R(6, 9, 1, 1, K); R(4, 9, 1, 1, K);
+        R(5, 11, 2, 1, K);
+        break;
+      case 'pedal':
+        R(4, 4, 4, 4, K); R(5, 5, 2, 2, C);
+        R(2, 2, 2, 3, '#3a3a3a'); R(8, 7, 2, 3, '#3a3a3a'); R(0, 1, 4, 1, '#2a2a2a'); R(8, 10, 4, 1, '#2a2a2a');
+        for (let x = 0; x < 12; x += 2) R(x, 6, 1, 1, '#5a5a5a');
+        break;
+      default:
+        R(1, 2, 10, 9, K); R(2, 3, 8, 7, C);
     }
   }
 
-  function drawAccessory(g, id, x0, y0) {
+  function drawAccessory(g, part, x0, y0) {
     const R = (x, y, w, h, c) => g.rect(x0 + x, y0 + y, w, h, c);
-    switch (id) {
-      case 'mola': case 'molao': {
-        const c1 = id === 'molao' ? '#b13e53' : '#9aa3ab', c2 = id === 'molao' ? '#e05a6a' : '#d9dee2';
+    const C = part.pal || '#9aa3ab', CL = shade(C, 0.35), CD = shade(C, -0.35);
+    switch (part.style) {
+      case 'mola':
         R(1, 0, 10, 2, K); R(2, 0, 8, 1, '#5a5a5a');
-        for (let i = 0; i < 4; i++) { R(2, 2 + i * 2, 8, 1, K); R(3, 2 + i * 2, 6, 1, i % 2 ? c1 : c2); R(i % 2 ? 2 : 9, 3 + i * 2, 1, 1, c1); }
+        for (let i = 0; i < 4; i++) { R(2, 2 + i * 2, 8, 1, K); R(3, 2 + i * 2, 6, 1, i % 2 ? C : CL); R(i % 2 ? 2 : 9, 3 + i * 2, 1, 1, C); }
         R(1, 10, 10, 2, K); R(2, 10, 8, 1, '#5a5a5a');
         break;
-      }
       case 'rojao':
-        R(1, 4, 10, 5, K); R(2, 5, 8, 3, '#d62c1a'); R(4, 5, 1, 3, '#f1c40f'); R(7, 5, 1, 3, '#f1c40f');
+        R(1, 4, 10, 5, K); R(2, 5, 8, 3, C); R(4, 5, 1, 3, '#f1c40f'); R(7, 5, 1, 3, '#f1c40f');
         R(0, 5, 2, 3, '#5a5a5a'); R(10, 5, 2, 3, '#e8d39a'); R(11, 3, 1, 2, '#3a3a3a');
         break;
       case 'foguete':
-        R(1, 3, 9, 6, K); R(2, 4, 7, 4, '#c9d1d9'); R(2, 4, 7, 1, '#eef3f7'); R(9, 4, 2, 4, K); R(9, 5, 2, 2, '#d62c1a');
+        R(1, 3, 9, 6, K); R(2, 4, 7, 4, C); R(2, 4, 7, 1, CL); R(9, 4, 2, 4, K); R(9, 5, 2, 2, '#d62c1a');
         R(0, 4, 2, 4, '#3a3a3a'); R(2, 1, 3, 3, K); R(3, 2, 2, 1, '#b13e53'); R(2, 8, 3, 3, K); R(3, 9, 2, 1, '#b13e53');
         R(5, 5, 2, 2, '#3b5dc9');
         break;
-      case 'asalona': case 'asaalu': {
-        const pano = id === 'asaalu' ? '#c9d1d9' : '#e2cf9a', sombra = id === 'asaalu' ? '#8a95a0' : '#b39a5a';
-        for (let i = 0; i < 6; i++) { R(1 + i, 5 - Math.floor(i / 2), 11 - i * 2 > 0 ? 11 - i : 1, 1, pano); }
-        R(0, 6, 12, 3, K); R(1, 6, 10, 2, pano); R(1, 7, 10, 1, sombra);
-        R(1, 3, 6, 3, pano); R(0, 3, 1, 3, K); R(1, 2, 6, 1, K);
-        if (id === 'asaalu') { g.px(x0 + 3, y0 + 7, '#ffffff'); g.px(x0 + 6, y0 + 7, '#ffffff'); g.px(x0 + 9, y0 + 7, '#ffffff'); }
-        else { R(1, 9, 10, 1, '#7a5230'); }
+      case 'asa':
+        for (let i = 0; i < 6; i++) R(1 + i, 5 - Math.floor(i / 2), Math.max(1, 11 - i), 1, C);
+        R(0, 6, 12, 3, K); R(1, 6, 10, 2, C); R(1, 7, 10, 1, CD);
+        R(1, 3, 6, 3, C); R(0, 3, 1, 3, K); R(1, 2, 6, 1, K);
+        R(1, 9, 10, 1, '#7a5230');
         break;
-      }
+      case 'tanque':
+        R(2, 1, 8, 11, K); R(3, 2, 6, 9, C); R(3, 2, 6, 1, CL); R(3, 6, 6, 1, CD);
+        R(4, 0, 3, 2, K); R(5, 0, 1, 1, '#c9a227');
+        break;
+      case 'lastro':
+        if (part.id === 'bigorna') { R(0, 2, 12, 4, K); R(1, 3, 10, 2, C); R(4, 6, 4, 3, K); R(2, 9, 8, 3, K); R(3, 10, 6, 1, C); R(0, 2, 3, 1, CL); }
+        else { R(1, 3, 10, 8, K); R(2, 4, 8, 6, C); R(2, 4, 8, 1, CL); R(4, 6, 1, 2, '#ffffff'); R(5, 6, 1, 1, '#ffffff'); R(7, 6, 1, 2, '#ffffff'); R(8, 7, 1, 1, '#ffffff'); }
+        break;
+      case 'giro':
+        for (let k = 0; k < 20; k++) { const an = k / 20 * Math.PI * 2; g.px(x0 + Math.round(6 + Math.cos(an) * 5), y0 + Math.round(6 + Math.sin(an) * 5), C); }
+        R(5, 1, 2, 10, CD); R(1, 5, 10, 2, CL); R(5, 5, 2, 2, K);
+        break;
+      case 'ima':
+        R(1, 1, 4, 10, K); R(7, 1, 4, 10, K); R(1, 8, 10, 3, K);
+        R(2, 2, 2, 7, C); R(8, 2, 2, 7, C); R(2, 9, 8, 1, C);
+        R(2, 1, 2, 2, '#d9dee2'); R(8, 1, 2, 2, '#d9dee2');
+        break;
+      case 'compressor':
+        for (let k = 0; k < 14; k++) { const an = k / 14 * Math.PI * 2; R(Math.round(5 + Math.cos(an) * 4), Math.round(6 + Math.sin(an) * 4), 2, 2, k % 2 ? C : CD); }
+        R(4, 5, 3, 3, K); R(5, 6, 1, 1, CL); R(9, 1, 3, 3, K); R(10, 2, 1, 1, '#5a5a5a');
+        break;
+      case 'airbag':
+        R(2, 2, 8, 9, K); R(1, 4, 10, 5, K); R(3, 3, 6, 7, C); R(2, 5, 8, 3, C); R(3, 3, 3, 1, CL); R(4, 6, 4, 1, CD);
+        break;
     }
   }
 
@@ -211,28 +347,21 @@
       const g = canvas(CPX, CPX);
       const cp = GR.cellPart(code);
       if (!cp) return g.cv;
-      if (cp.cat === 'estrutura') drawStructure(g, cp.part.id, design, c, r, 0, 0);
-      else if (cp.cat === 'vidro') drawGlass(g, cp.part.id, 0, 0);
-      else if (cp.cat === 'motor') drawEngine(g, cp.part.id, 0, 0);
+      if (cp.cat === 'estrutura') drawStructure(g, cp.part, design, c, r, 0, 0);
+      else if (cp.cat === 'vidro') drawGlass(g, cp.part, 0, 0);
+      else if (cp.cat === 'motor') drawEngine(g, cp.part, 0, 0);
       else if (cp.cat === 'piloto') drawPilot(g, 0, 0);
-      else if (cp.cat === 'acessorios') drawAccessory(g, cp.part.id, 0, 0);
+      else if (cp.cat === 'acessorios') drawAccessory(g, cp.part, 0, 0);
       if (stage) drawCracks(g, stage, 0, 0, c * 31 + r * 17 + 5);
       return g.cv;
     });
   }
 
-  // ---------- rodas (geradas pixel a pixel) ----------
-  const WHEEL = {
-    carrinho: { tire: '#262626', rim: '#c0392b', rimR: 0.66, spokes: 6, hub: '#c0392b' },
-    careca: { tire: '#2b2b2b', rim: '#8a9096', rimR: 0.55, holes: true },
-    pneufusca: { tire: '#222', rim: '#d9dee2', rimR: 0.55, white: true, cap: true },
-    offroad: { tire: '#1f1f1f', rim: '#34495e', rimR: 0.5, knobs: 10, holes: true },
-    trator: { tire: '#262626', rim: '#f1c40f', rimR: 0.45, knobs: 12, chevron: true, holes: true },
-    monstro: { tire: '#1e1e1e', rim: '#d62c1a', rimR: 0.45, knobs: 14, holes: true }
-  };
+  // ---------- rodas (geradas pixel a pixel a partir da aparência de cada pneu) ----------
   function wheelSprite(id, radiusM, stage) {
     return cached(['w', id, radiusM, stage].join('|'), () => {
-      const w = WHEEL[id] || WHEEL.careca;
+      const part = GR.PARTS.rodas.find(p => p.id === id) || GR.PARTS.rodas[0];
+      const w = part.look || {};
       const R = Math.max(3, Math.round(radiusM * PPM));
       const size = R * 2 + 2;
       const g = canvas(size, size);
@@ -241,21 +370,21 @@
         const dx = x + 0.5 - cx, dy = y + 0.5 - cy, d = Math.sqrt(dx * dx + dy * dy);
         const a = Math.atan2(dy, dx);
         let rr = R;
-        if (w.knobs) { const k = (a / (Math.PI * 2) * w.knobs + 10) % 1; if (k < 0.45) rr = R; else rr = R - 1; }
+        if (w.knobs) { const k = (a / (Math.PI * 2) * w.knobs + 10) % 1; if (k >= 0.45) rr = R - 1; }
         if (d > rr) continue;
-        let col = w.tire;
+        let col = w.tire || '#222';
         if (d > rr - 1) col = K;
-        else if (d > R * 0.88 && d < R * 0.95) col = shade(w.tire, 0.12);
+        else if (d > R * 0.88 && d < R * 0.95) col = shade(col, 0.12);
         if (w.white && d > R * 0.68 && d <= R * 0.8) col = '#f2f2f2';
-        if (d <= R * w.rimR) {
-          col = w.rim;
-          if (d > R * w.rimR - 1) col = shade(w.rim, -0.35);
-          if (w.cap && d < R * w.rimR * 0.8) col = dx + dy < 0 ? '#ffffff' : '#aab4bc';
-          if (w.holes && d > R * w.rimR * 0.45 && d < R * w.rimR * 0.75) { const k = (a / (Math.PI * 2) * 5 + 10) % 1; if (k < 0.35) col = shade(w.rim, -0.45); }
-          if (w.spokes && d < R * w.rimR - 1) {
-            // aro vermelho fino com raios de metal
+        const rimR = w.rimR || 0.55, rim = w.rim || '#888';
+        if (d <= R * rimR) {
+          col = rim;
+          if (d > R * rimR - 1) col = shade(rim, -0.35);
+          if (w.cap && d < R * rimR * 0.8) col = dx + dy < 0 ? '#ffffff' : shade(rim, -0.15);
+          if (w.holes && d > R * rimR * 0.45 && d < R * rimR * 0.75) { const k = (a / (Math.PI * 2) * 5 + 10) % 1; if (k < 0.35) col = shade(rim, -0.45); }
+          if (w.spokes && d < R * rimR - 1) {
             const k = (a / (Math.PI * 2) * w.spokes + 10.06) % 1;
-            col = (k < 0.12 || k > 0.94) ? '#b8bec4' : '#2a1f1c';
+            col = (k < 0.12 || k > 0.94) ? (w.hub === '#7a4a22' ? '#a8703a' : '#b8bec4') : '#2a1f1c';
           }
           if (d < Math.max(1.2, R * 0.16)) col = w.hub || '#3a3a3a';
         }
@@ -263,7 +392,6 @@
         g.px(x, y, col);
       }
       if (stage) {
-        // remendos e pneu rasgado
         const Rn = rng(R * 13 + stage);
         for (let i = 0; i < stage * 2; i++) { const a = Rn() * Math.PI * 2; g.rect(Math.round(cx + Math.cos(a) * R * 0.78) - 1, Math.round(cy + Math.sin(a) * R * 0.78) - 1, 2, 2, '#6b6b6b'); }
       }
