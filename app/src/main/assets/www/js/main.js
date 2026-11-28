@@ -1,17 +1,19 @@
-/* Gambiarra Racing - telas, controles e loop principal */
+/* Gambiarra Racing - telas, montagem do carro, controles e loop principal */
 (function (G) {
   'use strict';
   const GR = G.GR;
+  const P = GR.Pixel;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
   const fmt = (n) => Math.round(n).toLocaleString('pt-BR');
+  const kg = (m) => Math.round(m * GR.KG_PER_MASS);
 
   const save = GR.Save.load();
   GR.Audio.enabled = save.sound;
   GR.Audio.musicOn = save.music !== false;
 
   const state = {
-    screen: 'menu', history: [], tab: 'motor',
+    screen: 'menu', history: [], tab: 'estrutura', tool: 'estrutura:madeira',
     race: null, levelIdx: 0, paused: false, endShown: false, endTimer: 0
   };
 
@@ -29,10 +31,7 @@
     if (name === 'levels') renderLevels();
     updateCoins();
   }
-  function back() {
-    const prev = state.history.pop() || 'menu';
-    show(prev, false);
-  }
+  function back() { show(state.history.pop() || 'menu', false); }
   $$('[data-go]').forEach(b => b.addEventListener('click', () => {
     GR.Audio.init(); GR.Audio.click();
     const go = b.dataset.go;
@@ -44,18 +43,14 @@
   function toast(msg) {
     const t = $('#toast');
     t.textContent = msg; t.classList.add('show');
-    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1800);
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200);
   }
 
   // ---------------- menu ----------------
-  function updateSoundBtn() { $('#soundBtn').textContent = save.sound ? '🔊 Som: ligado' : '🔇 Som: desligado'; }
-  updateSoundBtn();
-  $('#soundBtn').addEventListener('click', () => {
-    save.sound = !save.sound; GR.Save.save();
-    GR.Audio.setEnabled(save.sound); GR.Audio.init(); updateSoundBtn();
-  });
-  function updateMusicBtn() { $('#musicBtn').textContent = save.music !== false ? '🎵 Música: ligada' : '🎵 Música: desligada'; }
-  updateMusicBtn();
+  function updateSoundBtn() { $('#soundBtn').textContent = save.sound ? '🔊 Som' : '🔇 Som'; }
+  function updateMusicBtn() { $('#musicBtn').textContent = save.music !== false ? '🎵 Música' : '🔇 Música'; }
+  updateSoundBtn(); updateMusicBtn();
+  $('#soundBtn').addEventListener('click', () => { save.sound = !save.sound; GR.Save.save(); GR.Audio.setEnabled(save.sound); GR.Audio.init(); updateSoundBtn(); });
   $('#musicBtn').addEventListener('click', () => {
     save.music = save.music === false; GR.Save.save();
     GR.Audio.init(); GR.Audio.setMusic(save.music); GR.Audio.playMusic('musica_menu'); updateMusicBtn();
@@ -63,49 +58,163 @@
   $('#helpBtn').addEventListener('click', () => $('#help').classList.add('active'));
   $('#helpClose').addEventListener('click', () => $('#help').classList.remove('active'));
 
-  // ---------------- garagem ----------------
-  const STAT_DEFS = [
-    { k: 'power', label: 'Potência', max: 125, fmt: (s) => Math.round(s.power) + ' cv' },
-    { k: 'topSpeedKmh', label: 'Velocidade', max: 140, fmt: (s) => s.topSpeedKmh + ' km/h' },
-    { k: 'grip', label: 'Aderência', max: 2.3, fmt: (s) => s.grip.toFixed(2) },
-    { k: 'prot', label: 'Proteção', max: 0.7, fmt: (s) => Math.round(s.prot * 100) + '%' },
-    { k: 'totalHp', label: 'Durabilidade', max: 1200, fmt: (s) => s.totalHp + ' HP' },
-    { k: 'kg', label: 'Peso', max: 1500, fmt: (s) => s.kg + ' kg' }
-  ];
-
-  function sizeCanvas(cv) {
-    const r = cv.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
-    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  // fundo animado do menu (cenário da fase 1 rolando)
+  function drawMenuBg(t) {
+    const cv = $('#menuBg');
+    const H = 216, W = Math.round(H * Math.max(1, innerWidth / Math.max(1, innerHeight)));
+    if (cv.width !== W) { cv.width = W; cv.height = H; }
+    const ctx = cv.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    const lv = GR.LEVELS[0];
+    const L = P.sceneLayers(lv.scene, lv.theme, H);
+    ctx.drawImage(L.sky, 0, 0, W, H);
+    for (const [img, sp] of [[L.far, 4], [L.mid, 12]]) {
+      const off = -Math.floor(t * sp) % P.TW;
+      for (let x = off; x < W; x += P.TW) ctx.drawImage(img, x, 0);
+    }
+    const tile = P.groundTile(lv.scene, lv.theme), gy = Math.round(H * 0.8);
+    for (let x = -Math.floor(t * 30) % 16; x < W; x += 16) for (let y = gy; y < H; y += 16) ctx.drawImage(tile, x, y);
+    ctx.fillStyle = lv.theme.top; ctx.fillRect(0, gy, W, 3);
+    ctx.fillStyle = P.shade(lv.theme.top, 0.3); ctx.fillRect(0, gy, W, 1);
   }
 
-  function renderStats() {
-    const s = GR.computeStats(save.equipped);
-    $('#statBars').innerHTML = STAT_DEFS.map(d => {
-      const v = s[d.k];
-      const pct = Math.max(3, Math.min(100, v / d.max * 100));
-      return `<div class="stat"><div class="lbl">${d.label}<b>${d.fmt(s)}</b></div><div class="bar"><i style="width:${pct}%"></i></div></div>`;
-    }).join('');
+  // ---------------- garagem: montagem na grade ----------------
+  const editor = $('#editor');
+  let paint = null; // pintura em andamento (arrastando)
+
+  function owned(cat, id) { return (save.owned[cat] || []).indexOf(id) >= 0; }
+
+  function cellFromEvent(e) {
+    // a grade é desenhada centralizada (object-fit: contain) dentro da área
+    const r = editor.getBoundingClientRect();
+    const sc = Math.min(r.width / editor.width, r.height / editor.height);
+    const ox = r.left + (r.width - editor.width * sc) / 2, oy = r.top + (r.height - editor.height * sc) / 2;
+    const x = (e.clientX - ox) / sc, y = (e.clientY - oy) / sc;
+    const pad = 14, cell = P.CPX;
+    const c = Math.floor((x - pad) / cell), rr = Math.floor((y - pad) / cell);
+    if (c < 0 || rr < 0 || c >= save.car.cols || rr >= save.car.rows) return null;
+    return { c, r: rr };
   }
 
-  function partStatLines(cat, p) {
-    const n = (v, d = 0) => (Math.round(v * Math.pow(10, d)) / Math.pow(10, d)).toLocaleString('pt-BR');
-    const kg = (m) => Math.round(m * GR.KG_PER_MASS);
+  function applyTool(cell, first) {
+    const car = save.car;
+    const cur = car.cells[cell.r][cell.c];
+    let next;
+    if (state.tool === 'erase') next = null;
+    else if (first && cur === state.tool) next = null;   // tocar na mesma peça tira ela
+    else next = state.tool;
+    if (paint && paint.mode === 'remove') next = null;
+    if (next === cur) return;
+    if (next === 'piloto') { // só existe um banco: move de lugar
+      for (let r = 0; r < car.rows; r++) for (let c = 0; c < car.cols; c++) if (car.cells[r][c] === 'piloto') car.cells[r][c] = null;
+    }
+    car.cells[cell.r][cell.c] = next;
+    if (first) paint.mode = next === null ? 'remove' : 'add';
+    GR.Audio.play(next ? 'clique' : 'erro', next ? 0.4 : 0.25, next ? 1.2 : 1.5);
+    GR.Save.save();
+    renderCarInfo();
+  }
+
+  editor.addEventListener('pointerdown', e => {
+    e.preventDefault(); GR.Audio.init();
+    const cell = cellFromEvent(e);
+    if (!cell) return;
+    paint = { mode: null, last: cell.c + ',' + cell.r };
+    try { editor.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    applyTool(cell, true);
+  });
+  editor.addEventListener('pointermove', e => {
+    const cell = cellFromEvent(e);
+    state.hover = cell;
+    if (!paint || !cell) return;
+    const k = cell.c + ',' + cell.r;
+    if (k === paint.last) return;
+    paint.last = k;
+    applyTool(cell, false);
+  });
+  const endPaint = () => { paint = null; };
+  editor.addEventListener('pointerup', endPaint); editor.addEventListener('pointercancel', endPaint);
+  editor.addEventListener('pointerleave', () => { state.hover = null; });
+
+  $('#toolErase').addEventListener('click', () => { GR.Audio.click(); state.tool = state.tool === 'erase' ? state.lastTool || 'estrutura:madeira' : (state.lastTool = state.tool, 'erase'); renderGarage(); });
+  $('#toolClear').addEventListener('click', () => {
+    GR.Audio.click();
+    const car = save.car;
+    for (let r = 0; r < car.rows; r++) for (let c = 0; c < car.cols; c++) car.cells[r][c] = null;
+    GR.Save.save(); renderCarInfo(); toast('Grade limpa. Comece pelo banco do piloto!');
+  });
+  $('#goRace').addEventListener('click', () => { GR.Audio.click(); if (checkCar()) show('levels'); });
+
+  function checkCar() {
+    const v = GR.validateCar(save.car);
+    if (!v.ok) { GR.Audio.init(); GR.Audio.error(); toast(v.erros[0]); return false; }
+    return true;
+  }
+
+  // dicas sobre o equilíbrio do carro
+  function balanceTips(car, st) {
+    const tips = [];
+    const ws = [];
+    for (let r = 0; r < car.rows; r++) for (let c = 0; c < car.cols; c++) { const cp = GR.cellPart(car.cells[r][c]); if (cp && cp.cat === 'rodas') ws.push(GR.cellPos(car, c, r)); }
+    if (ws.length >= 2) {
+      const minX = Math.min(...ws.map(w => w.x)), maxX = Math.max(...ws.map(w => w.x));
+      const axle = ws.reduce((a, w) => a + w.y, 0) / ws.length;
+      const base = Math.max(0.5, maxX - minX);
+      if (st.com.y - axle > base * 0.55) tips.push('⚠ Centro de gravidade alto: risco de capotar.');
+      if (st.com.x > maxX) tips.push('⚠ Peso na frente das rodas: vai embicar.');
+      else if (st.com.x < minX) tips.push('⚠ Peso atrás das rodas: vai empinar.');
+    }
+    if (st.nMotor && st.powerToWeight < 8) tips.push('⚠ Motor fraco para tanto peso: vai sofrer nas subidas.');
+    return tips;
+  }
+
+  function renderCarInfo() {
+    const car = save.car, st = GR.computeStats(car), v = GR.validateCar(car);
+    const items = [
+      ['Peso', st.kg + ' kg'], ['Potência', Math.round(st.power) + ' cv'], ['Vel. máx', st.topSpeedKmh + ' km/h'],
+      ['Força/peso', st.mass ? (st.power / st.kg * 100).toFixed(1) : '0'], ['Proteção', Math.round(st.prot * 100) + '%'], ['Resistência', st.totalHp + ' HP']
+    ];
+    const msgs = v.erros.map(e => `<div class="err">✖ ${e}</div>`).concat(balanceTips(car, st).map(t => `<div class="tip">${t}</div>`));
+    if (v.ok && !msgs.length) msgs.push('<div class="ok">✔ Carro pronto pra correr!</div>');
+    $('#carInfo').innerHTML = `<div class="ci-stats">${items.map(i => `<span>${i[0]} <b>${i[1]}</b></span>`).join('')}</div>${msgs.join('')}`;
+  }
+
+  function iconFor(cat, p) {
+    if (cat === 'piloto') return 'piloto';
+    if (cat === 'rodas') return 'rodas:' + p.id;
+    if (cat === 'design') return 'estrutura:ferro';
+    if (cat === 'garagem') return null;
+    return cat + ':' + p.id;
+  }
+  function drawIcon(cv, code, designId) {
+    const ctx = cv.getContext('2d');
+    cv.width = 16; cv.height = 16; ctx.imageSmoothingEnabled = false;
+    if (!code) return;
+    const cp = GR.cellPart(code);
+    if (!cp) return;
+    if (cp.cat === 'rodas') {
+      const img = P.wheelSprite(cp.part.id, Math.min(cp.part.radius, 0.3), 0);
+      ctx.drawImage(img, Math.round(8 - img.width / 2), Math.round(8 - img.height / 2));
+    } else {
+      const d = GR.getPart('design', designId || save.car.design);
+      ctx.drawImage(P.blockSprite(code, d, 1, 1, 0), 2, 2);
+    }
+  }
+
+  function partLines(cat, p) {
     switch (cat) {
-      case 'motor': return [['Potência', p.torque, ' cv'], ['Giro', p.speed * 100, ' rpm'], ['Durab.', p.hp, ' HP'], ['Prot.', p.prot * 100, '%'], ['Peso', kg(p.mass), ' kg', true]];
-      case 'rodas': return [['Aro', n(p.radius * 2 * 39.37 / 1.6), '"'], ['Aderência', n(p.grip, 2), ''], ['Durab.', p.hp, ' HP'], ['Prot.', p.prot * 100, '%'], ['Peso', kg(p.mass), ' kg', true]];
-      case 'chassi': return [['Compr.', n(p.len, 1), ' m'], ['Durab.', p.hp, ' HP'], ['Prot.', p.prot * 100, '%'], ['Peso', kg(p.mass), ' kg', true]];
-      case 'vidros': return [['Durab.', p.hp, ' HP'], ['Prot.', p.prot * 100, '%'], ['Peso', kg(p.mass), ' kg', true]];
+      case 'estrutura': case 'vidro': return [['Peso', kg(p.mass) + ' kg'], ['Resist.', p.hp + ' HP'], ['Prot.', Math.round(p.prot * 100) + '%']];
+      case 'motor': return [['Potência', p.torque + ' cv'], ['Giro', fmt(p.speed * 100) + ' rpm'], ['Peso', kg(p.mass) + ' kg'], ['Resist.', p.hp + ' HP']];
+      case 'rodas': return [['Tamanho', (p.radius * 2).toFixed(2) + ' m'], ['Aderência', p.grip.toFixed(2)], ['Peso', kg(p.mass) + ' kg'], ['Resist.', p.hp + ' HP']];
       case 'design': {
-        const out = [];
-        if (p.prot) out.push(['Prot.', '+' + Math.round(p.prot * 100), '%']);
-        if (p.power) out.push(['Potência', '+' + Math.round(p.power * 100), '%']);
-        if (p.coins) out.push(['Moedas', '+' + Math.round(p.coins * 100), '%']);
-        if (p.grip) out.push(['Aderência', '+' + Math.round(p.grip * 100), '%']);
-        if (!out.length) out.push(['Bônus', 'nenhum', '']);
-        return out;
+        const o = [];
+        if (p.prot) o.push(['Proteção', '+' + Math.round(p.prot * 100) + '%']);
+        if (p.power) o.push(['Potência', '+' + Math.round(p.power * 100) + '%']);
+        if (p.coins) o.push(['Moedas', '+' + Math.round(p.coins * 100) + '%']);
+        if (p.grip) o.push(['Aderência', '+' + Math.round(p.grip * 100) + '%']);
+        return o.length ? o : [['Bônus', 'nenhum']];
       }
+      case 'garagem': return [['Grade', p.cols + ' x ' + p.rows]];
     }
     return [];
   }
@@ -118,43 +227,58 @@
 
   function renderParts() {
     const cat = state.tab;
-    const eq = GR.getPart(cat, save.equipped[cat]);
-    const eqLines = partStatLines(cat, eq);
-    $('#partList').innerHTML = GR.PARTS[cat].map(p => {
-      const owned = save.owned[cat].indexOf(p.id) >= 0;
-      const isEq = save.equipped[cat] === p.id;
-      const lines = partStatLines(cat, p).map((l, i) => {
-        let cls = '';
-        const base = eqLines[i];
-        if (!isEq && base && typeof l[1] === 'number' && typeof base[1] === 'number' && base[0] === l[0] && l[1] !== base[1]) {
-          const better = l[3] ? l[1] < base[1] : l[1] > base[1];
-          cls = better ? 'up' : 'down';
-        }
-        const val = typeof l[1] === 'number' ? fmt(l[1]) : l[1];
-        return `<span>${l[0]}: <b class="${cls}">${val}${l[2]}</b></span>`;
-      }).join('');
-      let act;
-      if (isEq) act = '<span class="tag">✔ EQUIPADO</span>';
-      else if (owned) act = `<button class="btn" data-equip="${p.id}">Equipar</button>`;
-      else act = `<button class="btn primary" data-buy="${p.id}" ${save.coins < p.price ? 'disabled' : ''}><span class="coin-ico" style="display:inline-block;width:12px;height:12px;vertical-align:-1px"></span> ${fmt(p.price)}</button>` +
+    let list = GR.PARTS[cat].map(p => ({ cat, p }));
+    if (cat === 'estrutura') list.unshift({ cat: 'piloto', p: Object.assign({ desc: 'Obrigatório. Só cabe um. Proteja bem: se ele cair, acabou!', price: 0 }, GR.PILOTO) });
+    $('#partList').innerHTML = list.map(({ cat: c, p }) => {
+      const code = c === 'piloto' ? 'piloto' : c + ':' + p.id;
+      const isOwned = c === 'piloto' || owned(c, p.id);
+      let selected = false, act;
+      if (c === 'design') selected = save.car.design === p.id;
+      else if (c === 'garagem') selected = save.garage === p.id;
+      else selected = state.tool === code;
+      const usar = c === 'design' ? 'Pintar' : c === 'garagem' ? 'Usar' : 'Usar';
+      if (selected) act = `<span class="tag">✔ ${c === 'design' ? 'PINTADO' : c === 'garagem' ? 'EM USO' : 'NA MÃO'}</span>`;
+      else if (isOwned) act = `<button class="btn" data-use="${code}">${usar}</button>`;
+      else act = `<button class="btn primary" data-buy="${c}:${p.id}" ${save.coins < p.price ? 'disabled' : ''}><span class="coin-ico sm"></span> ${fmt(p.price)}</button>` +
         (save.coins < p.price ? `<span class="lock-note">faltam ${fmt(p.price - save.coins)}</span>` : '');
-      const img = `<img class="pimg" src="img/pecas/${cat}/${p.id}.png" alt="" onerror="this.remove()">`;
-      return `<div class="part ${isEq ? 'equipped' : ''}">${img}<div class="pinfo"><div class="pname">${p.name}</div><div class="pdesc">${p.desc}</div><div class="pstats">${lines}</div></div><div class="pact">${act}</div></div>`;
+      const lines = (c === 'piloto' ? [['Peso', kg(p.mass) + ' kg'], ['Resist.', p.hp + ' HP']] : partLines(c, p)).map(l => `<span>${l[0]}: <b>${l[1]}</b></span>`).join('');
+      const icon = c === 'garagem' ? `<div class="gicon">${p.cols}×${p.rows}</div>` : `<canvas class="picon pixel" data-icon="${c === 'design' ? 'estrutura:ferro' : iconFor(c, p) || code}" data-design="${c === 'design' ? p.id : ''}"></canvas>`;
+      return `<div class="part ${selected ? 'equipped' : ''}">${icon}<div class="pinfo"><div class="pname">${p.name}</div><div class="pdesc">${p.desc}</div><div class="pstats">${lines}</div></div><div class="pact">${act}</div></div>`;
     }).join('');
-    $$('#partList [data-equip]').forEach(b => b.addEventListener('click', () => {
-      save.equipped[cat] = b.dataset.equip; GR.Save.save(); GR.Audio.click(); renderGarage();
+    $$('#partList canvas[data-icon]').forEach(cv => drawIcon(cv, cv.dataset.icon, cv.dataset.design || null));
+    $$('#partList [data-use]').forEach(b => b.addEventListener('click', () => {
+      GR.Audio.click();
+      const code = b.dataset.use, i = code.indexOf(':');
+      const c = i < 0 ? code : code.slice(0, i), id = code.slice(i + 1);
+      if (c === 'design') { save.car.design = id; GR.Save.save(); }
+      else if (c === 'garagem') { useGarage(id); }
+      else { state.tool = code; toast('Toque na grade para colocar. Toque de novo para tirar.'); }
+      renderGarage();
     }));
     $$('#partList [data-buy]').forEach(b => b.addEventListener('click', () => {
-      const p = GR.getPart(cat, b.dataset.buy);
+      const [c, id] = b.dataset.buy.split(':');
+      const p = GR.getPart(c, id);
       if (save.coins < p.price) return;
-      save.coins -= p.price; save.owned[cat].push(p.id); save.equipped[cat] = p.id; GR.Save.save();
+      save.coins -= p.price; save.owned[c].push(p.id);
+      if (c === 'design') save.car.design = p.id;
+      else if (c === 'garagem') useGarage(p.id);
+      else state.tool = c + ':' + p.id;
+      GR.Save.save();
       GR.Audio.init(); GR.Audio.buy(); toast('Comprou: ' + p.name + '!');
       renderGarage(); updateCoins();
     }));
   }
 
+  function useGarage(id) {
+    const g = GR.getPart('garagem', id);
+    save.garage = id;
+    save.car = GR.resizeCar(save.car, g.cols, g.rows);
+    GR.Save.save();
+  }
+
   function renderGarage() {
-    renderTabs(); renderParts(); renderStats(); updateCoins();
+    renderTabs(); renderParts(); renderCarInfo(); updateCoins();
+    $('#toolErase').classList.toggle('active', state.tool === 'erase');
   }
 
   // ---------------- fases ----------------
@@ -164,36 +288,39 @@
       const locked = i + 1 > save.unlocked;
       const best = save.best[lv.id] || 0;
       const done = save.completed[lv.id];
-      const th = lv.theme;
-      const hill = `<svg class="hillsvg" viewBox="0 0 100 40" preserveAspectRatio="none"><path d="M0 ${30 - lv.amp} Q 20 ${14 - lv.amp}, 40 ${26 - lv.amp * 0.5} T 80 ${20 - lv.amp * 0.8} T 100 ${24 - lv.amp} L100 40 L0 40Z" fill="${th.ground}"/><path d="M0 ${30 - lv.amp} Q 20 ${14 - lv.amp}, 40 ${26 - lv.amp * 0.5} T 80 ${20 - lv.amp * 0.8} T 100 ${24 - lv.amp}" stroke="${th.top}" stroke-width="3" fill="none"/></svg>`;
-      return `<div class="level ${locked ? 'locked' : ''}" data-level="${i}" style="background:linear-gradient(${th.sky1}, ${th.sky2}); isolation:isolate">
-        ${hill}${done ? '<span class="done">🏁</span>' : ''}
-        <div><div class="lnum">FASE ${lv.id}</div><div class="lname">${lv.name}</div></div>
-        <div><div class="lmeta"><span>${lv.length} m</span><span>🏆 ${fmt(lv.reward)}</span></div>
+      return `<div class="level ${locked ? 'locked' : ''}" data-level="${i}">
+        <canvas class="lvbg pixel" data-scene="${i}"></canvas>
+        ${done ? '<span class="done">🏁</span>' : ''}
+        <div class="lv-top"><div class="lnum">FASE ${lv.id}</div><div class="lname">${lv.name}</div></div>
+        <div class="lv-bottom"><div class="lmeta"><span>${lv.length} m</span><span>🏆 ${fmt(lv.reward)}</span></div>
         <div class="lbest"><i style="width:${Math.round(best * 100)}%"></i></div></div>
       </div>`;
     }).join('');
+    $$('#levelGrid canvas[data-scene]').forEach(cv => {
+      const lv = GR.LEVELS[+cv.dataset.scene];
+      const H = 72, W = 128, L = P.sceneLayers(lv.scene, lv.theme, 216);
+      cv.width = W; cv.height = H;
+      const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+      x.drawImage(L.sky, 0, 0, W, H); x.drawImage(L.far, -60, -70); x.drawImage(L.mid, -60, -70);
+      const tile = P.groundTile(lv.scene, lv.theme);
+      for (let xx = 0; xx < W; xx += 16) x.drawImage(tile, xx, 62);
+      x.fillStyle = lv.theme.top; x.fillRect(0, 62, W, 2);
+    });
     $$('#levelGrid .level').forEach(el => el.addEventListener('click', () => {
       const i = +el.dataset.level;
-      if (i + 1 > save.unlocked) { GR.Audio.init(); GR.Audio.error(); toast('Termine a fase anterior para liberar!'); return; }
-      GR.Audio.init(); GR.Audio.click();
+      GR.Audio.init();
+      if (i + 1 > save.unlocked) { GR.Audio.error(); toast('Termine a fase anterior para liberar!'); return; }
+      if (!checkCar()) return;
+      GR.Audio.click();
       startRace(i);
     }));
   }
 
   // ---------------- corrida ----------------
-  const PART_ORDER = [['chassi', 'Chassi', '#ff6b4a'], ['motor', 'Motor', '#ffb020'], ['rodas', 'Rodas', '#c9c9c9'], ['vidros', 'Vidros', '#7fd6ff']];
-  function buildHpBars() {
-    $('#hpBars').innerHTML = PART_ORDER.map(([k, l, c]) =>
-      `<span class="hl" id="hl-${k}">${l}</span><div class="hb"><i id="hb-${k}" style="width:100%;background:${c}"></i></div>`).join('');
-  }
-  buildHpBars();
-
   function startRace(idx) {
     state.levelIdx = idx;
-    state.race = new GR.Race(GR.LEVELS[idx], save.equipped);
+    state.race = new GR.Race(GR.LEVELS[idx], JSON.parse(JSON.stringify(save.car)));
     state.paused = false; state.endShown = false; state.endTimer = 0;
-    state.lastGas = false;
     $('#pause').classList.remove('active'); $('#result').classList.remove('active');
     show('hud');
     renderer.resize();
@@ -201,7 +328,6 @@
     GR.Audio.init(); GR.Audio.resume(); GR.Audio.startEngine();
     GR.Audio.raceMusic(GR.LEVELS[idx].id);
     $('#hudCoins').textContent = '0';
-    setPilot('normal');
     setWarn('');
     save.races++; GR.Save.save();
   }
@@ -223,20 +349,23 @@
   }
 
   function updateHud(race) {
-    for (const [k] of PART_ORDER) {
-      const f = race.hp[k] / race.maxHp[k];
-      $('#hb-' + k).style.width = (f * 100).toFixed(1) + '%';
-      $('#hl-' + k).classList.toggle('flash', f < 0.3);
-    }
+    GR.drawCarMini($('#miniCar'), race);
+    const integ = race.integrity;
+    const bar = $('#integBar');
+    bar.style.width = (integ * 100).toFixed(1) + '%';
+    bar.style.background = integ > 0.6 ? '#4cc26b' : integ > 0.3 ? '#ffc527' : '#e04434';
+    $('#integTxt').textContent = Math.round(integ * 100) + '%';
     const p = race.progress;
     $('#progFill').style.width = (p * 100).toFixed(1) + '%';
     $('#progCar').style.left = (p * 100).toFixed(1) + '%';
     $('#progText').textContent = Math.round(race.maxX) + ' / ' + race.level.finishX + ' m';
     $('#hudCoins').textContent = fmt(race.earnedCoins());
     if (race.state === 'running') {
+      const pil = race.pilot;
       if (race.flipT > 0.6) setWarn('CAPOTANDO! ' + Math.max(0, Math.ceil(GR.TUNE.flipTime - race.flipT)));
-      else if (race.hp.chassi / race.maxHp.chassi < 0.25) setWarn('CHASSI POR UM FIO!');
-      else if (race.hp.motor / race.maxHp.motor < 0.25) setWarn('MOTOR FUMEGANDO!');
+      else if (pil && pil.hp / pil.maxHp < 0.35) setWarn('PILOTO EM PERIGO!');
+      else if (race.engines.some(e => e.hp / e.maxHp < 0.25)) setWarn('MOTOR FUMEGANDO!');
+      else if (integ < 0.3) setWarn('CARRO SE DESMANCHANDO!');
       else setWarn('');
     } else setWarn('');
   }
@@ -247,8 +376,7 @@
     const won = race.state === 'won';
     const coinsRun = race.earnedCoins();
     const distBonus = Math.round(race.maxX * 0.6);
-    let reward = 0;
-    let firstTime = false;
+    let reward = 0, firstTime = false;
     if (won) {
       firstTime = !save.completed[lv.id];
       reward = firstTime ? lv.reward : Math.round(lv.reward * 0.3);
@@ -260,6 +388,7 @@
     save.best[lv.id] = Math.max(save.best[lv.id] || 0, won ? 1 : race.progress);
     GR.Save.save();
 
+    const perdidas = race.blocks.filter(b => !b.alive || !b.attached).length + race.wheels.filter(w => !w.alive || !w.attached).length;
     const panel = $('#result .panel');
     panel.classList.toggle('win', won); panel.classList.toggle('lose', !won);
     $('#resTitle').textContent = won ? '🏁 Chegou!' : '💥 Quebrou!';
@@ -270,12 +399,10 @@
       ['Bônus de distância', '+' + fmt(distBonus)]
     ];
     if (won) rows.push([firstTime ? 'Prêmio da pista' : 'Prêmio (repetição)', '+' + fmt(reward)]);
-    const hpTxt = PART_ORDER.map(([k, l]) => l + ' ' + Math.round(race.hp[k] / race.maxHp[k] * 100) + '%').join(' · ');
-    rows.push(['Estado do carro', hpTxt, 'small']);
+    rows.push(['Estado do carro', Math.round(race.integrity * 100) + '% inteiro · ' + perdidas + ' peça(s) perdida(s)', 'small']);
     $('#resRows').innerHTML = rows.map(r => `<div class="res-row ${r[2] || ''}"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('') +
       `<div class="res-row total"><span>Total ganho</span><span>+${fmt(total)}</span></div>`;
-    const hasNext = won && state.levelIdx + 1 < GR.LEVELS.length;
-    $('#resNext').style.display = hasNext ? '' : 'none';
+    $('#resNext').style.display = won && state.levelIdx + 1 < GR.LEVELS.length ? '' : 'none';
     $('#result').classList.add('active');
     if (won) GR.Audio.win(); else GR.Audio.lose();
   }
@@ -288,7 +415,7 @@
   $('#restartBtn').addEventListener('click', () => startRace(state.levelIdx));
   $('#quitBtn').addEventListener('click', () => {
     const r = state.race;
-    if (r && r.state === 'running') { r._end('lost', 'Você desistiu. O guincho já está a caminho.'); }
+    if (r && r.state === 'running') r._end('lost', 'Você desistiu. O guincho já está a caminho.');
     pause(false);
   });
 
@@ -339,22 +466,6 @@
     back(); return true;
   };
 
-  // ---------------- retrato do piloto ----------------
-  const pilot = { cur: 'normal', t: 0 };
-  ['susto', 'festa'].forEach(n => { const i = new Image(); i.src = 'img/piloto/' + n + '.jpg'; });
-  function setPilot(face, secs) {
-    const el = $('#pilot');
-    if (!el) return;
-    pilot.t = secs || 0;
-    if (pilot.cur !== face) { pilot.cur = face; el.src = 'img/piloto/' + face + '.jpg'; }
-    if (face === 'susto') { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
-  }
-  function tickPilot(dt, race) {
-    if (race.state === 'won') { if (pilot.cur !== 'festa') setPilot('festa'); return; }
-    if (race.state === 'lost') { if (pilot.cur !== 'susto') setPilot('susto'); return; }
-    if (pilot.t > 0) { pilot.t -= dt; if (pilot.t <= 0) setPilot('normal'); }
-  }
-
   // ---------------- loop ----------------
   const DT = 1 / 60;
   let acc = 0, last = performance.now();
@@ -363,11 +474,14 @@
     let dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const t = now / 1000;
-    if (state.screen === 'menu') { sizeCanvas($('#menuCar')); GR.drawCarPreview($('#menuCar'), save.equipped, t); }
-    if (state.screen === 'garage') { sizeCanvas($('#garageCar')); GR.drawCarPreview($('#garageCar'), save.equipped, t); }
+    if (state.screen === 'menu') {
+      drawMenuBg(t);
+      GR.drawCarGrid($('#menuCar'), save.car, { pad: 10, spin: -t * 6 });
+    }
+    if (state.screen === 'garage') GR.drawCarGrid(editor, save.car, { grid: true, com: true, hover: state.hover });
     const race = state.race;
     if (state.screen !== 'hud' || !race) return;
-    if (state.paused) { dt = 0; }
+    if (state.paused) dt = 0;
     race.setInput(input.gas || input.keyGas, input.brake || input.keyBrake);
     acc += dt;
     let steps = 0;
@@ -377,8 +491,8 @@
         const evs = race.events.splice(0);
         renderer.handleEvents(race, evs);
         for (const e of evs) {
-          if (e.type === 'hit' && e.dmg >= 6) setPilot('susto', 0.9);
-          if (e.type === 'hit') { if (e.part === 'vidros') GR.Audio.glass(); else GR.Audio.crash(Math.min(1, e.dmg / 40)); if (navigator.vibrate) navigator.vibrate(Math.min(80, 10 + e.dmg * 2)); }
+          if (e.type === 'hit') { if (e.part === 'vidro') GR.Audio.glass(); else GR.Audio.crash(Math.min(1, e.dmg / 40)); if (navigator.vibrate) navigator.vibrate(Math.min(80, 10 + e.dmg * 2)); }
+          else if (e.type === 'broken') { if (e.part === 'vidro') GR.Audio.glass(); else GR.Audio.smash(e.part === 'estrutura' ? 'caixa' : 'tambor'); }
           else if (e.type === 'smash') GR.Audio.smash(e.obstacle);
           else if (e.type === 'coin') GR.Audio.coin();
         }
@@ -387,9 +501,8 @@
     if (steps === 5) acc = 0;
     renderer.draw(race, dt);
     updateHud(race);
-    tickPilot(dt, race);
     if (race.state === 'running') {
-      const w = race.wheels[0].body.getAngularVelocity();
+      const w = race.liveWheels.length ? race.liveWheels[0].body.getAngularVelocity() : 0;
       GR.Audio.updateEngine(Math.min(60, Math.abs(w)), race.input.gas ? 1 : race.input.brake ? 0.5 : 0);
     } else if (!state.endShown) {
       if (race.state === 'lost') GR.Audio.stopEngine();

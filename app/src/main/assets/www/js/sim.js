@@ -8,70 +8,25 @@
   // Ajustes gerais de física
   const TUNE = {
     gravity: -10,
-    torqueScale: 0.11,      // torque do catálogo -> torque físico por roda
+    torqueScale: 0.22,      // torque somado dos motores -> torque físico total (dividido entre as rodas)
     brakeFactor: 1.6,
     reverseFactor: 0.55,
     airTorque: 2.2,         // controle no ar (por massa)
-    dmgK: { chassi: 9, motor: 11, rodas: 4.5, vidros: 12 },
-    dmgThr: { chassi: 3.2, motor: 3.0, rodas: 7.5, vidros: 2.4 },
+    dmgK: { estrutura: 9, motor: 11, rodas: 4.5, vidro: 12, piloto: 10 },
+    dmgThr: { estrutura: 3.0, motor: 3.0, rodas: 7.5, vidro: 2.4, piloto: 2.6 },
     nailDamage: 14,
     smashK: 9,             // impulso -> dano no obstáculo
     smashMin: 4,
     flipTime: 3,
-    comAboveAxle: 0.2,
-    wheelieAngle: 0.55,
-    wheelieAssist: 9
+    wheelieAngle: 0.7,
+    wheelieAssist: 4
   };
-
-  // Geometria do carro (em metros, y para cima). Usada pela física e pelo desenho.
-  function carGeometry(stats) {
-    const c = stats.chassi, r = stats.rodas, m = stats.motor;
-    const hl = c.len / 2, h = c.h;
-    const tierM = GR.PARTS.motor.indexOf(m);
-    const mw = 0.42 + tierM * 0.05, mh = 0.24 + tierM * 0.03;
-    if (c.sprite) return spriteGeometry(stats, mw, mh);
-    const cabH = c.cabin;
-    let cabin;
-    switch (c.style) {
-      case 'kombi': cabin = [[-hl * 0.85, h / 2], [hl * 0.2, h / 2], [hl * 0.12, h / 2 + cabH], [-hl * 0.8, h / 2 + cabH]]; break;
-      case 'beetle': cabin = [[-hl * 0.55, h / 2], [hl * 0.25, h / 2], [hl * 0.0, h / 2 + cabH], [-hl * 0.35, h / 2 + cabH]]; break;
-      case 'rolima': cabin = [[-hl * 0.6, h / 2], [hl * 0.05, h / 2], [-hl * 0.1, h / 2 + cabH], [-hl * 0.5, h / 2 + cabH]]; break;
-      default: cabin = [[-hl * 0.6, h / 2], [hl * 0.2, h / 2], [hl * 0.05, h / 2 + cabH], [-hl * 0.5, h / 2 + cabH]];
-    }
-    const motorPos = { x: hl - mw / 2 - 0.08, y: h / 2 + mh / 2 };
-    const wx = hl - Math.max(0.28, r.radius * 0.55);
-    const wy = -h / 2 - 0.12;
-    return { hl, h, cabin, motor: { x: motorPos.x, y: motorPos.y, w: mw, h: mh }, wheels: [{ x: -wx, y: wy }, { x: wx, y: wy }], r: r.radius };
-  }
-
-  // Geometria a partir da imagem do chassi (posições medidas em frações da imagem).
-  function spriteGeometry(stats, mw, mh) {
-    const c = stats.chassi, sp = c.sprite;
-    const Wm = c.len * 1.12, Hm = Wm / sp.ar;
-    const yc = (sp.band[0] + sp.band[1]) / 2;           // centro da faixa da carroceria
-    const X = (fx) => (fx - 0.5) * Wm;
-    const Y = (fy) => (yc - fy) * Hm;
-    const hl = c.len / 2;
-    const h = (sp.band[1] - sp.band[0]) * Hm;
-    const top = Y(sp.cab[2]);
-    const x0 = X(sp.cab[0]), x1 = X(sp.cab[1]);
-    const inset = Math.min(0.15, (x1 - x0) * 0.12);
-    const cabin = [[x0, h / 2], [x1, h / 2], [x1 - inset, Math.max(h / 2 + 0.15, top)], [x0 + inset, Math.max(h / 2 + 0.15, top)]];
-    const hood = { x: X(sp.hood[0]), y: Y(sp.hood[1]) };
-    let mx = hood.x;
-    if (mx + mw / 2 > Wm / 2) mx = Wm / 2 - mw / 2;      // não deixa o motor sair da frente
-    return {
-      hl, h, cabin, r: stats.rodas.radius,
-      motor: { x: mx, y: hood.y + mh / 2, w: mw, h: mh },
-      wheels: sp.wheels.map(w => ({ x: X(w[0]), y: Y(w[1]) })),
-      sprite: { x: -Wm / 2, top: Y(0), w: Wm, h: Hm, windows: sp.windows, paint: sp.paint }
-    };
-  }
+  const LABEL = { estrutura: 'Estrutura', motor: 'Motor', rodas: 'Roda', vidro: 'Vidro', piloto: 'Piloto' };
 
   // resistência de cada obstáculo (quebrável batendo com o carro)
   function obstacleHp(o) {
     switch (o.type) {
-      case 'pedra': return 25 + o.size * 55;
+      case 'pedra': return 18 + o.size * 45;
       case 'barreira': return 30 + o.h * 60;
       case 'caixa': return 8;
       case 'pneus': return 18;
@@ -91,20 +46,11 @@
     return vs.length ? { w: x1 - x0, h: y1 - y0 } : { w: 1, h: 1 };
   }
 
-  function polyArea(pts) {
-    let a = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i], q = pts[(i + 1) % pts.length];
-      a += p[0] * q[1] - q[0] * p[1];
-    }
-    return Math.abs(a) / 2;
-  }
-
   class Race {
-    constructor(levelDef, build) {
+    constructor(levelDef, car) {
       this.level = GR.makeLevel(levelDef);
-      this.stats = GR.computeStats(build);
-      this.geo = carGeometry(this.stats);
+      this.car = car;
+      this.stats = GR.computeStats(car);
       this.world = new pl.World({ gravity: Vec2(0, TUNE.gravity) });
       this.t = 0;
       this.input = { gas: false, brake: false };
@@ -116,11 +62,9 @@
       this.maxX = 0;
       this.flipT = 0;
       this.airT = 0;
-      this.hp = Object.assign({}, this.stats.hp);
-      this.maxHp = Object.assign({}, this.stats.hp);
-      this.lastHit = {};
       this.dynamicObs = [];
       this.staticObs = [];
+      this.debris = [];       // pedaços que se soltaram do carro
       this._buildGround();
       this._buildObstacles();
       this._buildCar();
@@ -221,56 +165,77 @@
     }
 
     _buildCar() {
-      const s = this.stats, g = this.geo, w = this.world;
-      const startY = this.level.heightAt(0) + g.r + 0.9;
-      const chassis = w.createBody({ type: 'dynamic', position: Vec2(0, startY), angularDamping: 0.15 });
-      const baseArea = g.hl * 2 * g.h;
-      chassis.createFixture(pl.Box(g.hl, g.h / 2), {
-        density: s.chassi.mass / baseArea, friction: 0.5, filterGroupIndex: -1, userData: { kind: 'car', part: 'chassi' }
-      });
-      const cabArea = polyArea(g.cabin);
-      chassis.createFixture(pl.Polygon(g.cabin.map(p => Vec2(p[0], p[1]))), {
-        density: Math.max(0.02, s.vidros.mass) / cabArea, friction: 0.4, filterGroupIndex: -1, userData: { kind: 'car', part: 'vidros' }
-      });
-      const mg = g.motor;
-      chassis.createFixture(pl.Box(mg.w / 2, mg.h / 2, Vec2(mg.x, mg.y), 0), {
-        density: s.motor.mass / (mg.w * mg.h), friction: 0.4, filterGroupIndex: -1, userData: { kind: 'car', part: 'motor' }
-      });
-      // centro de gravidade baixo (perto dos eixos) para o carro não capotar à toa
-      const md = { mass: 0, center: Vec2(0, 0), I: 0 };
-      chassis.getMassData(md);
-      const axleY = Math.max(g.wheels[0].y, g.wheels[1].y);
-      const cy = Math.min(md.center.y, axleY + TUNE.comAboveAxle);
-      if (cy < md.center.y) {
-        const Icom = md.I - md.mass * Vec2.dot(md.center, md.center);
-        md.center = Vec2(md.center.x, cy);
-        md.I = Icom + md.mass * Vec2.dot(md.center, md.center);
-        chassis.setMassData(md);
-      }
-      this.chassis = chassis;
-
+      const car = this.car, w = this.world, d = this.stats.design, CELL = GR.CELL;
+      this.blocks = [];
       this.wheels = [];
-      this.joints = [];
-      const wheelArea = Math.PI * g.r * g.r;
-      for (const wp of g.wheels) {
-        const pos = Vec2(wp.x, startY + wp.y);
-        const wb = w.createBody({ type: 'dynamic', position: pos, angularDamping: 0.4 });
-        const fx = wb.createFixture(pl.Circle(g.r), {
-          density: s.rodas.mass / wheelArea, friction: s.grip, restitution: 0.05, filterGroupIndex: -1, userData: { kind: 'car', part: 'rodas' }
-        });
-        const j = w.createJoint(pl.WheelJoint({
-          motorSpeed: 0, maxMotorTorque: 0, enableMotor: true,
-          frequencyHz: s.rodas.susp, dampingRatio: s.rodas.damp
-        }, chassis, wb, pos, Vec2(0, 1)));
-        this.wheels.push({ body: wb, fixture: fx, touching: false });
-        this.joints.push(j);
+      // altura inicial: a parte mais baixa do carro fica um pouco acima do chão
+      let minY = 0, halfW = 0;
+      for (let r = 0; r < car.rows; r++) for (let c = 0; c < car.cols; c++) {
+        const cp = GR.cellPart(car.cells[r][c]);
+        if (!cp) continue;
+        const pos = GR.cellPos(car, c, r);
+        const low = cp.cat === 'rodas' ? pos.y - cp.part.radius : pos.y - CELL / 2;
+        minY = Math.min(minY, low);
+        halfW = Math.max(halfW, Math.abs(pos.x) + CELL / 2);
       }
-      this.totalMass = chassis.getMass() + this.wheels.reduce((a, wh) => a + wh.body.getMass(), 0);
+      this.halfW = halfW;
+      const startY = this.level.heightAt(0) - minY + 0.35;
+      const chassis = w.createBody({ type: 'dynamic', position: Vec2(0, startY), angularDamping: 0.15 });
+      this.chassis = chassis;
+      const hs = CELL / 2 * 0.98;
+      for (let r = 0; r < car.rows; r++) for (let c = 0; c < car.cols; c++) {
+        const cp = GR.cellPart(car.cells[r][c]);
+        if (!cp || cp.cat === 'rodas') continue;
+        const pos = GR.cellPos(car, c, r);
+        const blk = { c, r, cat: cp.cat, part: cp.part, code: car.cells[r][c], x: pos.x, y: pos.y,
+          hp: cp.part.hp, maxHp: cp.part.hp, alive: true, attached: true,
+          prot: Math.min(0.6, (cp.part.prot || 0) + d.prot) };
+        blk.fixture = chassis.createFixture(pl.Box(hs, hs, Vec2(pos.x, pos.y), 0), {
+          density: cp.part.mass / (CELL * CELL), friction: 0.5, filterGroupIndex: -1, userData: { kind: 'car', block: blk }
+        });
+        this.blocks.push(blk);
+      }
+      for (let r = 0; r < car.rows; r++) for (let c = 0; c < car.cols; c++) {
+        const cp = GR.cellPart(car.cells[r][c]);
+        if (!cp || cp.cat !== 'rodas') continue;
+        const p = cp.part, pos = GR.cellPos(car, c, r);
+        const wpos = Vec2(pos.x, startY + pos.y);
+        const body = w.createBody({ type: 'dynamic', position: wpos, angularDamping: 0.4 });
+        const wh = { c, r, cat: 'rodas', part: p, x: pos.x, y: pos.y, radius: p.radius, body,
+          hp: p.hp, maxHp: p.hp, alive: true, attached: true, touching: false,
+          prot: Math.min(0.6, (p.prot || 0) + d.prot), grip: p.grip * (1 + d.grip) };
+        wh.fixture = body.createFixture(pl.Circle(p.radius), {
+          density: p.mass / (Math.PI * p.radius * p.radius), friction: wh.grip, restitution: 0.05,
+          filterGroupIndex: -1, userData: { kind: 'car', block: wh }
+        });
+        wh.joint = w.createJoint(pl.WheelJoint({
+          motorSpeed: 0, maxMotorTorque: 0, enableMotor: true, frequencyHz: p.susp, dampingRatio: p.damp
+        }, chassis, body, wpos, Vec2(0, 1)));
+        this.wheels.push(wh);
+      }
+      this._recount();
+    }
+
+    // massa total presa ao carro e peças que ainda funcionam
+    _recount() {
+      this.totalMass = this.chassis.getMass();
+      for (const wh of this.wheels) if (wh.attached) this.totalMass += wh.body.getMass();
+      this.engines = this.blocks.filter(b => b.alive && b.attached && b.cat === 'motor');
+      this.pilot = this.blocks.find(b => b.cat === 'piloto');
+      this.liveWheels = this.wheels.filter(w => w.alive && w.attached);
+    }
+
+    // integridade geral (0..1) para o painel
+    get integrity() {
+      let hp = 0, max = 0;
+      for (const b of this.blocks) { max += b.maxHp; if (b.alive && b.attached) hp += b.hp; }
+      for (const w of this.wheels) { max += w.maxHp; if (w.alive && w.attached) hp += w.hp; }
+      return max ? hp / max : 0;
     }
 
     _hookContacts() {
       const self = this;
-      this._hits = {};
+      this._hits = new Map();
       this._obsHits = new Map();
       this.world.on('post-solve', function (contact, impulse) {
         const fa = contact.getFixtureA(), fb = contact.getFixtureB();
@@ -279,23 +244,24 @@
         if (ua.kind === 'car' && ub.kind !== 'car') { car = ua; other = ub; carFix = fa; }
         else if (ub.kind === 'car' && ua.kind !== 'car') { car = ub; other = ua; carFix = fb; }
         else return;
+        const blk = car.block;
+        if (!blk || !blk.alive || !blk.attached) return;
         const ni = impulse.normalImpulses;
         let imp = 0;
         for (let i = 0; i < ni.length; i++) imp = Math.max(imp, ni[i]);
-        const body = carFix.getBody();
         if (other.kind === 'obstacle' && other.hp < Infinity) {
           const od = imp * TUNE.smashK;
           const ob = self._obsHits.get(other);
           if (!ob || od > ob.d) self._obsHits.set(other, { d: od, fix: carFix === fa ? fb : fa });
         }
-        // usa a massa total do carro para a carroceria e a massa da roda para as rodas
-        const mass = car.part === 'rodas' ? body.getMass() * 3 : self.totalMass;
+        if (other.kind === 'debris') return;
+        const mass = blk.cat === 'rodas' ? blk.body.getMass() * 3 : self.totalMass;
         const dv = imp / mass;
-        const prev = self._hits[car.part];
+        const prev = self._hits.get(blk);
         if (!prev || dv > prev.dv) {
           const wm = contact.getWorldManifold(null);
-          const p = wm && wm.points && wm.points[0] ? wm.points[0] : body.getPosition();
-          self._hits[car.part] = { dv, x: p.x, y: p.y, other: other.type || other.kind };
+          const p = wm && wm.points && wm.points[0] ? wm.points[0] : carFix.getBody().getPosition();
+          self._hits.set(blk, { dv, x: p.x, y: p.y, other: other.type || other.kind });
         }
       });
       this.world.on('begin-contact', function (contact) {
@@ -303,36 +269,102 @@
         const ua = fa.getUserData() || {}, ub = fb.getUserData() || {};
         const nails = ua.type === 'pregos' ? ua : ub.type === 'pregos' ? ub : null;
         const car = ua.kind === 'car' ? ua : ub.kind === 'car' ? ub : null;
-        if (nails && car && car.part === 'rodas') {
-          const b = (ua.kind === 'car' ? fa : fb).getBody().getPosition();
-          self._pendingNails = (self._pendingNails || []).concat([{ x: b.x, y: b.y }]);
+        if (nails && car && car.block && car.block.cat === 'rodas') {
+          self._pendingNails = (self._pendingNails || []).concat([car.block]);
         }
       });
     }
 
     setInput(gas, brake) { this.input.gas = gas; this.input.brake = brake; }
 
-    damage(part, amount, x, y, cause) {
-      if (this.state !== 'running') return;
-      let p = part;
-      if (p === 'vidros' && this.hp.vidros <= 0) { p = 'chassi'; amount *= 1.3; }
-      const dmg = amount * (1 - this.stats.prot);
+    // dano num bloco (ou roda) do carro
+    damage(blk, amount, x, y, cause) {
+      if (this.state !== 'running' || !blk.alive || !blk.attached) return;
+      const dmg = amount * (1 - blk.prot);
       if (dmg < 0.5) return;
-      const before = this.hp[p];
-      this.hp[p] = Math.max(0, this.hp[p] - dmg);
-      this.events.push({ type: 'hit', part: p, dmg: Math.round(dmg), x, y, cause });
-      if (before > 0 && this.hp[p] <= 0) this.events.push({ type: 'broken', part: p, x, y });
-      if (p === 'rodas') this._applyWheelGrip();
-      if (this.hp.chassi <= 0) this._end('lost', 'Chassi destruído! O carro virou sucata.');
-      else if (this.hp.motor <= 0) this._end('lost', 'O motor fundiu! Fumaça pra todo lado.');
+      blk.hp = Math.max(0, blk.hp - dmg);
+      this.events.push({ type: 'hit', part: blk.cat, label: LABEL[blk.cat], dmg: Math.round(dmg), x, y, cause });
+      if (blk.cat === 'rodas') this._applyWheelGrip(blk);
+      if (blk.hp <= 0) this._breakBlock(blk, x, y);
     }
 
-    _applyWheelGrip() {
-      const f = 0.3 + 0.7 * (this.hp.rodas / this.maxHp.rodas);
-      for (const wh of this.wheels) {
-        wh.fixture.setFriction(this.stats.grip * f);
-        for (let ce = wh.body.getContactList(); ce; ce = ce.next) ce.contact.resetFriction();
+    _applyWheelGrip(wh) {
+      const f = 0.35 + 0.65 * (wh.hp / wh.maxHp);
+      wh.fixture.setFriction(wh.grip * f);
+      for (let ce = wh.body.getContactList(); ce; ce = ce.next) ce.contact.resetFriction();
+    }
+
+    // um bloco quebrou: some do carro; o que ficar solto se desprende
+    _breakBlock(blk, x, y) {
+      blk.alive = false;
+      const wp = blk.cat === 'rodas' ? blk.body.getPosition() : this.chassis.getWorldPoint(Vec2(blk.x, blk.y));
+      this.events.push({ type: 'broken', part: blk.cat, label: LABEL[blk.cat], code: blk.code || ('rodas:' + blk.part.id), x: wp.x, y: wp.y });
+      if (blk.cat === 'rodas') {
+        // roda estourada: solta do eixo e sai rolando
+        if (blk.joint) { this.world.destroyJoint(blk.joint); blk.joint = null; }
+        blk.attached = false;
+        blk.fixture.setUserData({ kind: 'debris' });
+      } else {
+        this.chassis.destroyFixture(blk.fixture);
+        blk.fixture = null;
+        this._detachLoose();
       }
+      this._recount();
+      this._checkAlive();
+    }
+
+    // separa as partes que perderam a ligação com o banco do piloto
+    _detachLoose() {
+      const pilot = this.blocks.find(b => b.cat === 'piloto' && b.alive);
+      const key = (c, r) => c + ',' + r;
+      const live = new Map();
+      for (const b of this.blocks) if (b.alive && b.attached) live.set(key(b.c, b.r), b);
+      const ligado = new Set();
+      if (pilot) {
+        const fila = [pilot];
+        ligado.add(key(pilot.c, pilot.r));
+        while (fila.length) {
+          const b = fila.pop();
+          for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const k = key(b.c + dc, b.r + dr);
+            if (live.has(k) && !ligado.has(k)) { ligado.add(k); fila.push(live.get(k)); }
+          }
+        }
+      }
+      const soltos = [...live.values()].filter(b => !ligado.has(key(b.c, b.r)));
+      if (soltos.length) {
+        // cria um corpo novo com os blocos soltos, na mesma posição e velocidade
+        const ch = this.chassis;
+        const body = this.world.createBody({ type: 'dynamic', position: ch.getPosition(), angle: ch.getAngle(),
+          linearVelocity: ch.getLinearVelocity(), angularVelocity: ch.getAngularVelocity() });
+        const hs = GR.CELL / 2 * 0.98;
+        for (const b of soltos) {
+          ch.destroyFixture(b.fixture);
+          b.fixture = body.createFixture(pl.Box(hs, hs, Vec2(b.x, b.y), 0), {
+            density: b.part.mass / (GR.CELL * GR.CELL), friction: 0.5, userData: { kind: 'debris' }
+          });
+          b.attached = false;
+        }
+        this.debris.push({ body, blocks: soltos });
+        this.events.push({ type: 'detach', n: soltos.length });
+      }
+      // rodas que ficaram sem nada para prender
+      for (const wh of this.wheels) {
+        if (!wh.attached) continue;
+        const preso = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => ligado.has(key(wh.c + dc, wh.r + dr)));
+        if (!preso) {
+          if (wh.joint) { this.world.destroyJoint(wh.joint); wh.joint = null; }
+          wh.attached = false;
+          wh.fixture.setUserData({ kind: 'debris' });
+        }
+      }
+    }
+
+    _checkAlive() {
+      if (this.state !== 'running') return;
+      if (!this.pilot || !this.pilot.alive) this._end('lost', 'O banco do piloto foi arrancado! Ainda bem que tinha cinto.');
+      else if (!this.engines.length) this._end('lost', 'Todos os motores quebraram! Fumaça pra todo lado.');
+      else if (!this.liveWheels.length) this._end('lost', 'Ficou sem rodas! Agora é empurrando.');
     }
 
     _end(state, reason) {
@@ -349,14 +381,20 @@
       if (this.state === 'lost') { this.world.step(dt, 8, 3); return; }
       this.t += dt;
       const s = this.stats, ch = this.chassis;
-      const motorFrac = 0.4 + 0.6 * (this.hp.motor / this.maxHp.motor);
-      const torque = s.power * TUNE.torqueScale * motorFrac;
-      const maxW = s.motor.speed;
+      // força dos motores que sobraram (motor danificado perde força)
+      let power = 0, maxW = 0;
+      for (const e of this.engines) {
+        power += e.part.torque * (0.4 + 0.6 * e.hp / e.maxHp);
+        maxW = Math.max(maxW, e.part.speed);
+      }
+      maxW *= 1 + Math.min(0.25, (this.engines.length - 1) * 0.08);
+      const nW = Math.max(1, this.liveWheels.length);
+      const torque = power * (1 + s.design.power) * TUNE.torqueScale / nW;
       const vx = ch.getLinearVelocity().x;
 
       // contato das rodas com o chão
       let onGround = 0;
-      for (const wh of this.wheels) {
+      for (const wh of this.liveWheels) {
         wh.touching = false;
         for (let ce = wh.body.getContactList(); ce; ce = ce.next) {
           const c = ce.contact;
@@ -368,14 +406,15 @@
 
       const running = this.state === 'running';
       const gas = running && this.input.gas, brake = running && this.input.brake;
-      for (const j of this.joints) {
+      for (const wh of this.liveWheels) {
+        const j = wh.joint;
         if (gas) { j.setMotorSpeed(-maxW); j.setMaxMotorTorque(torque); }
         else if (brake) {
           if (vx > 0.6) { j.setMotorSpeed(0); j.setMaxMotorTorque(torque * TUNE.brakeFactor); }
           else { j.setMotorSpeed(maxW * TUNE.reverseFactor); j.setMaxMotorTorque(torque * 0.8); }
         } else { j.setMotorSpeed(0); j.setMaxMotorTorque(torque * 0.04); }
       }
-      // ajuda anti-empinada: segura um pouco o bico quando está no chão
+      // ajuda leve contra empinar demais (o peso das peças continua mandando)
       const ang = Math.atan2(Math.sin(ch.getAngle()), Math.cos(ch.getAngle()));
       if (onGround && Math.abs(ang) > TUNE.wheelieAngle) {
         const ex = Math.abs(ang) - TUNE.wheelieAngle;
@@ -386,24 +425,22 @@
         ch.applyTorque((gas ? 1 : -1) * TUNE.airTorque * this.totalMass, true);
       }
 
-      this._hits = {};
+      this._hits = new Map();
       this._obsHits = new Map();
       this._pendingNails = null;
       this.world.step(dt, 8, 3);
 
-      // dano por impacto
-      for (const part in this._hits) {
-        const h = this._hits[part];
-        const thr = TUNE.dmgThr[part];
+      // dano por impacto em cada bloco
+      for (const [blk, h] of this._hits) {
+        const thr = TUNE.dmgThr[blk.cat];
         if (h.dv <= thr) continue;
-        const last = this.lastHit[part];
         let eff = h.dv;
-        if (last && this.t - last.t < 0.25) {
-          if (h.dv <= last.dv) continue;
-          eff = h.dv - last.dv + thr;
+        if (blk.lastHit && this.t - blk.lastHit.t < 0.25) {
+          if (h.dv <= blk.lastHit.dv) continue;
+          eff = h.dv - blk.lastHit.dv + thr;
         }
-        this.lastHit[part] = { t: this.t, dv: h.dv };
-        this.damage(part, (eff - thr) * TUNE.dmgK[part], h.x, h.y, h.other);
+        blk.lastHit = { t: this.t, dv: h.dv };
+        this.damage(blk, (eff - thr) * TUNE.dmgK[blk.cat], h.x, h.y, h.other);
       }
       // obstáculos levando pancada
       for (const [ud, h] of this._obsHits) {
@@ -419,7 +456,7 @@
         } else this.events.push({ type: 'crack', obstacle: ud.type, x: p.x, y: p.y });
       }
       if (this._pendingNails) {
-        for (const n of this._pendingNails) this.damage('rodas', TUNE.nailDamage, n.x, n.y, 'pregos');
+        for (const wh of this._pendingNails) { const p = wh.body.getPosition(); this.damage(wh, TUNE.nailDamage, p.x, p.y, 'pregos'); }
       }
 
       // capotou?
@@ -438,7 +475,7 @@
         const c = coins[i];
         if (c.taken) continue;
         const dx = c.x - pos.x, dy = c.y - pos.y;
-        if (Math.abs(dx) < this.geo.hl + 0.5 && Math.abs(dy) < 1.4) {
+        if (Math.abs(dx) < this.halfW + 0.4 && Math.abs(dy) < 1.6) {
           c.taken = true;
           this.coins += 1;
           this.events.push({ type: 'coin', x: c.x, y: c.y });
@@ -453,6 +490,5 @@
   }
 
   GR.Race = Race;
-  GR.carGeometry = carGeometry;
   GR.TUNE = TUNE;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -8,31 +8,34 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <canvas id="game"></canvas>
+  <canvas id="game" class="pixel"></canvas>
 
   <!-- MENU -->
   <section id="menu" class="screen active">
+    <canvas id="menuBg" class="menu-bg pixel"></canvas>
     <div class="menu-wrap">
       <div class="logo">
         <div class="logo-top">GAMBIARRA</div>
         <div class="logo-bottom">RACING</div>
         <div class="tagline">Monte. Remende. Acelere.</div>
       </div>
-      <canvas id="menuCar" class="menu-car"></canvas>
-      <div class="menu-buttons">
-        <button class="btn big primary" data-go="levels">▶ JOGAR</button>
-        <button class="btn big" data-go="garage">🔧 GARAGEM</button>
-        <div class="menu-row">
-          <button class="btn small" id="soundBtn">🔊 Som</button>
-          <button class="btn small" id="musicBtn">🎵 Música</button>
-          <button class="btn small" id="helpBtn">❓ Como jogar</button>
+      <div class="menu-side">
+        <canvas id="menuCar" class="menu-car pixel"></canvas>
+        <div class="menu-buttons">
+          <button class="btn big primary" data-go="levels">▶ JOGAR</button>
+          <button class="btn big" data-go="garage">🔧 GARAGEM</button>
+          <div class="menu-row">
+            <button class="btn small" id="soundBtn">Som</button>
+            <button class="btn small" id="musicBtn">Música</button>
+            <button class="btn small" id="helpBtn">Como jogar</button>
+          </div>
         </div>
       </div>
     </div>
     <div id="version" class="version"></div>
   </section>
 
-  <!-- GARAGEM -->
+  <!-- GARAGEM (montagem livre na grade) -->
   <section id="garage" class="screen">
     <header class="topbar">
       <button class="btn icon" data-go="back">←</button>
@@ -41,9 +44,13 @@
     </header>
     <div class="garage-body">
       <div class="garage-left">
-        <canvas id="garageCar" class="garage-car"></canvas>
-        <div id="statBars" class="stat-bars"></div>
-        <button class="btn primary wide" data-go="levels">▶ ESCOLHER FASE</button>
+        <div class="editor-wrap"><canvas id="editor" class="editor pixel"></canvas></div>
+        <div id="carInfo" class="car-info"></div>
+        <div class="editor-tools">
+          <button class="btn small" id="toolErase">🧽 Apagar</button>
+          <button class="btn small" id="toolClear">🗑 Limpar</button>
+          <button class="btn primary" id="goRace">▶ CORRER</button>
+        </div>
       </div>
       <div class="garage-right">
         <nav id="tabs" class="tabs"></nav>
@@ -65,10 +72,12 @@
   <!-- HUD DA CORRIDA -->
   <section id="hud" class="screen hud">
     <div class="hud-top">
-      <img id="pilot" class="pilot" src="img/piloto/normal.jpg" alt="" onerror="this.style.display='none'">
-      <div id="hpBars" class="hp-bars"></div>
+      <div class="car-status">
+        <canvas id="miniCar" class="mini-car pixel"></canvas>
+        <div class="integ"><span>Carro</span><div class="hb"><i id="integBar"></i></div><b id="integTxt">100%</b></div>
+      </div>
       <div class="progress">
-        <div class="progress-track"><div id="progFill" class="progress-fill"></div><div id="progCar" class="progress-car">🚗</div></div>
+        <div class="progress-track"><div id="progFill" class="progress-fill"></div><div id="progCar" class="progress-car"></div></div>
         <div id="progText" class="progress-text">0 m</div>
       </div>
       <div class="hud-right">
@@ -112,12 +121,13 @@
     <div class="panel help">
       <h2>Como jogar</h2>
       <ul>
-        <li><b>Objetivo:</b> sair da <b>LARGADA</b> e chegar na <b>CHEGADA</b>, passando por subidas, descidas e obstáculos.</li>
+        <li><b>Monte o carro na Garagem</b>: escolha uma peça e toque nos quadradinhos da grade para colocá-la. Arraste para pintar vários de uma vez.</li>
+        <li>Todo carro precisa de <b>1 banco do piloto</b>, <b>pelo menos 1 motor</b> e <b>2 rodas</b>, tudo encostado um no outro.</li>
+        <li><b>Cada peça tem peso.</b> A marquinha <b>✚</b> amarela mostra o centro de gravidade: alto demais, o carro capota; muito na frente ou atrás, ele embica ou empina.</li>
         <li><b>ACELERA</b> (direita) e <b>FREIO/RÉ</b> (esquerda). No ar, eles giram o carro.</li>
-        <li>Cada pancada <b>quebra um pouco</b> o carro: chassi, motor, rodas ou vidros.</li>
-        <li>Se o <b>chassi</b> ou o <b>motor</b> chegarem a zero, acabou. Capotou? Também.</li>
-        <li>Travou num obstáculo? Dê ré e <b>meta o pé</b>: dá pra quebrar, mas o carro sofre.</li>
-        <li>Junte moedas e melhore as peças na <b>Garagem</b>. Cada peça tem <b>proteção</b>, que reduz o dano.</li>
+        <li>Cada pancada <b>quebra um pouco</b> a peça que bateu. Peça quebrada <b>cai do carro</b>, e o que ficar solto vai junto!</li>
+        <li>Perdeu o <b>piloto</b>, <b>todos os motores</b> ou <b>todas as rodas</b>? Acabou. Capotou também.</li>
+        <li>Junte moedas e compre peças melhores. Proteja as rodas e o motor com blocos fortes na frente.</li>
       </ul>
       <button class="btn big primary" id="helpClose">Bora!</button>
     </div>
@@ -129,6 +139,7 @@
   <script src="js/data.js"></script>
   <script src="js/terrain.js"></script>
   <script src="js/sim.js"></script>
+  <script src="js/pixel.js"></script>
   <script src="js/render.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/save.js"></script>
