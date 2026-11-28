@@ -93,27 +93,37 @@
     }
     function slopeAt(x) { return (heightAt(x + 0.6) - heightAt(x - 0.6)) / 1.2; }
 
-    // obstáculos
-    const lvlFactor = (def.id - 1) / 7; // 0..1
+    // obstáculos (ficam maiores, mais fortes e mais frequentes conforme a fase)
+    const T = def.diff || 0; // 0..1
     const obstacles = [];
     let x = 38 + rng() * 10;
     while (x < L - 22) {
       const type = pickWeighted(rng, def.types);
-      const o = { type, x, slope: slopeAt(x), hpMult: 1 + lvlFactor * 1.3 };
+      const o = { type, x, slope: slopeAt(x), hpMult: 1 + T * 1.6, t: T };
       switch (type) {
-        case 'pedra': o.size = 0.45 + rng() * 0.35 + lvlFactor * 0.45; o.seed = Math.floor(rng() * 1e6); break;
-        case 'caixa': o.count = 1 + Math.floor(rng() * (1 + lvlFactor * 3)); o.size = 0.8; break;
-        case 'pneus': o.count = 2 + Math.floor(rng() * (1 + lvlFactor * 2)); break;
-        case 'tora': o.r = 0.32 + rng() * 0.15 + lvlFactor * 0.15; break;
-        case 'barreira': o.h = 0.55 + rng() * 0.25 + lvlFactor * 0.35; o.w = 1.1; break;
-        case 'pregos': o.len = 2.5 + rng() * 2; break;
-        case 'tambor': o.count = 1 + Math.floor(rng() * (1 + lvlFactor * 2)); break;
+        case 'pedra': o.size = 0.45 + rng() * 0.35 + T * 0.5; o.seed = Math.floor(rng() * 1e6); break;
+        case 'caixa': o.count = 1 + Math.floor(rng() * (1 + T * 3)); o.size = 0.8; break;
+        case 'pneus': o.count = 2 + Math.floor(rng() * (1 + T * 2)); break;
+        case 'tora': o.r = 0.32 + rng() * 0.15 + T * 0.2; break;
+        case 'barreira': o.h = 0.55 + rng() * 0.25 + T * 0.4; o.w = 1.1; break;
+        case 'pregos': o.len = 2.5 + rng() * 2 + T * 2; break;
+        case 'tambor': o.count = 1 + Math.floor(rng() * (1 + T * 2)); break;
         case 'rampa': o.len = 3; o.h = 0.9 + rng() * 0.5; break;
+        case 'cerca': o.n = 3 + Math.floor(T * 3); o.h = 0.9 + T * 0.4; break;
+        case 'lama': o.len = 4 + rng() * 4 + T * 4; o.drag = 1.6 + T * 1.6; break;
+        case 'oleo': o.len = 3 + rng() * 3 + T * 2; break;
+        case 'areia': o.len = 5 + rng() * 5 + T * 4; o.drag = 1.0 + T; break;
+        case 'mola': o.w = 1.2; o.power = 8 + T * 3; break;
+        case 'arame': o.len = 2 + rng() * 2; o.h = 0.55; break;
+        case 'barril': o.count = 1 + (rng() < T ? 1 : 0); o.power = 9 + T * 5; o.radius = 3; break;
+        case 'tijolos': o.cols = 2; o.rows = 3 + Math.floor(T * 4); break;
+        case 'botijao': o.power = 15 + T * 6; o.radius = 4.5; break;
+        case 'mina': o.power = 12 + T * 6; o.radius = 3.5; break;
       }
-      // obstáculos fixos em rampas muito íngremes ficam injustos: ajusta
-      if (Math.abs(o.slope) > 0.7 && (type === 'barreira' || type === 'rampa')) o.type = 'pedra', o.size = 0.5, o.seed = 7;
+      // obstáculos fixos em subidas muito íngremes ficam injustos: troca por pedra
+      if (Math.abs(o.slope) > 0.7 && ['barreira', 'rampa', 'mola', 'tijolos', 'cerca'].indexOf(type) >= 0) { o.type = 'pedra'; o.size = 0.5; o.seed = 7; }
       obstacles.push(o);
-      x += def.every * (0.7 + rng() * 0.6);
+      x += def.every * (0.7 + rng() * 0.6) + (o.len || 0) * 0.5;
     }
 
     // moedas em fileiras

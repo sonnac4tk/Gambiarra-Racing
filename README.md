@@ -13,8 +13,12 @@ e tenta levá-lo da **LARGADA** até a **CHEGADA**, passando por subidas, descid
   peso alto capota, peso na frente embica.
 - **Cada bloco tem sua própria vida.** Nas pancadas, o bloco que bateu quebra e **cai do carro**; o que ficar
   solto se desprende junto, e rodas podem sair rolando. Perdeu o piloto, todos os motores ou todas as rodas: acabou.
-- **Obstáculos quebráveis** (pedras, barreiras, toras, tambores, pneus, caixas), tábuas de **pregos** e **rampas**.
-- **8 pistas** em pixel art com dificuldade crescente. Moedas, bônus de distância e prêmio da fase compram peças novas.
+- **Obstáculos com comportamentos diferentes**, liberados aos poucos e cada vez mais fortes:
+  freiam (lama, areia, óleo), quebram (caixa, cerca, pneus, tambor, pedra, barreira, muro de tijolos),
+  explodem em cadeia (barril, botijão, mina), ferem (pregos, arame farpado) ou lançam (rampa, trampolim, tora rolando).
+- **Extras** (acessórios): **mola** = botão PULAR; **foguete** = TURBO; **foguete + asas** = VOAR por alguns segundos.
+- **58 fases** num **mapa com trilha** por 8 regiões em pixel art; cada fase vale até 3 estrelas
+  (chegar, pegar 60% das moedas, chegar com o carro 60% inteiro).
 
 ## Controles
 

@@ -12,8 +12,8 @@
     brakeFactor: 1.6,
     reverseFactor: 0.55,
     airTorque: 2.2,         // controle no ar (por massa)
-    dmgK: { estrutura: 9, motor: 11, rodas: 4.5, vidro: 12, piloto: 10 },
-    dmgThr: { estrutura: 3.0, motor: 3.0, rodas: 7.5, vidro: 2.4, piloto: 2.6 },
+    dmgK: { estrutura: 9, motor: 11, rodas: 4.5, vidro: 12, piloto: 10, acessorios: 10 },
+    dmgThr: { estrutura: 3.0, motor: 3.0, rodas: 7.5, vidro: 2.4, piloto: 2.6, acessorios: 2.8 },
     nailDamage: 14,
     smashK: 9,             // impulso -> dano no obstáculo
     smashMin: 4,
@@ -21,7 +21,7 @@
     wheelieAngle: 0.7,
     wheelieAssist: 4
   };
-  const LABEL = { estrutura: 'Estrutura', motor: 'Motor', rodas: 'Roda', vidro: 'Vidro', piloto: 'Piloto' };
+  const LABEL = { estrutura: 'Estrutura', motor: 'Motor', rodas: 'Roda', vidro: 'Vidro', piloto: 'Piloto', acessorios: 'Acessório' };
 
   // resistência de cada obstáculo (quebrável batendo com o carro)
   function obstacleHp(o) {
@@ -32,6 +32,10 @@
       case 'pneus': return 18;
       case 'tambor': return 14;
       case 'tora': return 20 + o.r * 60;
+      case 'cerca': return 7;
+      case 'tijolos': return 9;
+      case 'barril': return 5;
+      case 'botijao': return 4;
       default: return Infinity;
     }
   }
@@ -53,7 +57,8 @@
       this.stats = GR.computeStats(car);
       this.world = new pl.World({ gravity: Vec2(0, TUNE.gravity) });
       this.t = 0;
-      this.input = { gas: false, brake: false };
+      this.input = { gas: false, brake: false, jump: false, turbo: false };
+      this.jumpCd = 0; this.turboOn = false; this.flying = false;
       this.events = [];
       this.state = 'running'; // running | won | lost
       this.reason = '';
@@ -65,6 +70,8 @@
       this.dynamicObs = [];
       this.staticObs = [];
       this.debris = [];       // pedaços que se soltaram do carro
+      this.zones = [];        // lama, óleo, areia, pregos, arame, mina, trampolim
+      this.explosions = [];   // explosões agendadas (para reação em cadeia)
       this._buildGround();
       this._buildObstacles();
       this._buildCar();
@@ -154,10 +161,42 @@
             this.staticObs.push({ body: b, o });
             break;
           }
-          case 'pregos': {
-            const b = w.createBody({ type: 'static', position: Vec2(o.x, gy + 0.05), angle: ang });
-            b.createFixture(pl.Box(o.len / 2, 0.12), { isSensor: true, userData: ud });
-            this.staticObs.push({ body: b, o });
+          case 'pregos': case 'lama': case 'oleo': case 'areia': case 'arame': case 'mina': case 'mola': {
+            const len = o.len || o.w || 0.8;
+            this.zones.push({ o, type: o.type, x0: o.x - len / 2, x1: o.x + len / 2, inside: new Set(), cd: 0, tick: 0, dead: false });
+            break;
+          }
+          case 'cerca': {
+            for (let i = 0; i < o.n; i++) {
+              const px = o.x + i * 0.28;
+              const b = w.createBody({ type: 'static', position: Vec2(px, lv.heightAt(px) - 0.05) });
+              b.createFixture(pl.Box(0.05, o.h / 2, Vec2(0, o.h / 2), 0), { friction: 0.6, userData: Object.assign({}, ud) });
+              this.staticObs.push({ body: b, o });
+            }
+            break;
+          }
+          case 'tijolos': {
+            for (let r = 0; r < o.rows; r++) for (let c = 0; c < o.cols; c++) {
+              const px = o.x + c * 0.52 + (r % 2) * 0.12;
+              const b = w.createBody({ type: 'dynamic', position: Vec2(px, gy + 0.16 + r * 0.31) });
+              b.createFixture(pl.Box(0.25, 0.15), { density: 1.3, friction: 0.8, userData: Object.assign({}, ud) });
+              this.dynamicObs.push({ body: b, type: 'tijolo', w: 0.5, h: 0.3 });
+            }
+            break;
+          }
+          case 'barril': {
+            for (let i = 0; i < o.count; i++) {
+              const px = o.x + i * 0.7;
+              const b = w.createBody({ type: 'dynamic', position: Vec2(px, lv.heightAt(px) + 0.44) });
+              b.createFixture(pl.Box(0.3, 0.42), { density: 0.7, friction: 0.7, userData: Object.assign({}, ud, { explosive: true }) });
+              this.dynamicObs.push({ body: b, type: 'barril', w: 0.6, h: 0.84 });
+            }
+            break;
+          }
+          case 'botijao': {
+            const b = w.createBody({ type: 'dynamic', position: Vec2(o.x, gy + 0.36) });
+            b.createFixture(pl.Box(0.22, 0.34), { density: 0.9, friction: 0.7, userData: Object.assign({}, ud, { explosive: true }) });
+            this.dynamicObs.push({ body: b, type: 'botijao', w: 0.44, h: 0.68 });
             break;
           }
         }
@@ -223,6 +262,20 @@
       this.engines = this.blocks.filter(b => b.alive && b.attached && b.cat === 'motor');
       this.pilot = this.blocks.find(b => b.cat === 'piloto');
       this.liveWheels = this.wheels.filter(w => w.alive && w.attached);
+      // acessórios que continuam presos e inteiros
+      const ab = { jump: 0, thrust: 0, fuel: 0, lift: 0 };
+      for (const b of this.blocks) {
+        if (!b.alive || !b.attached || b.cat !== 'acessorios') continue;
+        const p = b.part;
+        if (p.jump) ab.jump = Math.max(ab.jump, p.jump);
+        if (p.thrust) { ab.thrust += p.thrust; ab.fuel += p.fuel; }
+        if (p.lift) ab.lift += p.lift;
+      }
+      ab.thrust = Math.min(ab.thrust, 24); ab.lift = Math.min(ab.lift, 4);
+      ab.canFly = ab.thrust > 0 && ab.lift > 0;
+      this.abil = ab;
+      if (this.fuel === undefined) this.fuel = ab.fuel;
+      this.fuel = Math.min(this.fuel, ab.fuel);
     }
 
     // integridade geral (0..1) para o painel
@@ -269,13 +322,139 @@
         const ua = fa.getUserData() || {}, ub = fb.getUserData() || {};
         const nails = ua.type === 'pregos' ? ua : ub.type === 'pregos' ? ub : null;
         const car = ua.kind === 'car' ? ua : ub.kind === 'car' ? ub : null;
-        if (nails && car && car.block && car.block.cat === 'rodas') {
-          self._pendingNails = (self._pendingNails || []).concat([car.block]);
-        }
+        if (nails && car && car.block && car.block.cat === 'rodas') { /* pregos agora são zonas */ }
       });
     }
 
-    setInput(gas, brake) { this.input.gas = gas; this.input.brake = brake; }
+    setInput(gas, brake, jump, turbo) {
+      this.input.gas = gas; this.input.brake = brake; this.input.jump = !!jump; this.input.turbo = !!turbo;
+    }
+
+    // ---------- explosões ----------
+    explode(x, y, power, radius) {
+      this.events.push({ type: 'explode', x, y, radius });
+      const empurra = (body) => {
+        const p = body.getPosition();
+        const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy);
+        if (d > radius) return;
+        const f = (1 - d / radius) * power * body.getMass();
+        const n = Math.max(0.3, d);
+        body.applyLinearImpulse(Vec2(dx / n * f * 0.8, (dy / n + 0.8) * f * 0.8), p, true);
+      };
+      empurra(this.chassis);
+      for (const wh of this.wheels) empurra(wh.body);
+      for (const d of this.debris) empurra(d.body);
+      for (const d of this.dynamicObs) empurra(d.body);
+      // dano nos blocos do carro perto da explosão
+      for (const b of this.blocks.concat(this.wheels)) {
+        if (!b.alive || !b.attached) continue;
+        const wp = b.cat === 'rodas' ? b.body.getPosition() : this.chassis.getWorldPoint(Vec2(b.x, b.y));
+        const d = Math.hypot(wp.x - x, wp.y - y);
+        if (d < radius) this.damage(b, power * 2.4 * (1 - d / radius), wp.x, wp.y, 'explosão');
+      }
+      // reação em cadeia: outros explosivos por perto
+      for (const d of this.dynamicObs) {
+        const ud = d.body.getFixtureList().getUserData();
+        if (!ud.explosive || ud.hp <= 0) continue;
+        const p = d.body.getPosition();
+        if (Math.hypot(p.x - x, p.y - y) < radius * 0.8) { ud.hp = 0; this.explosions.push({ body: d.body, ud, delay: 0.15 }); }
+      }
+    }
+
+    _detonate(body, ud) {
+      const p = body.getPosition();
+      const o = ud.o || {};
+      this.world.destroyBody(body);
+      this.dynamicObs = this.dynamicObs.filter(d => d.body !== body);
+      this.explode(p.x, p.y, o.power || 10, o.radius || 3);
+    }
+
+    // ---------- zonas no chão ----------
+    _zones(dt) {
+      const lv = this.level, ch = this.chassis;
+      for (const wh of this.liveWheels) wh.zoneGrip = 1;
+      for (const z of this.zones) {
+        if (z.dead) continue;
+        z.cd = Math.max(0, z.cd - dt);
+        let any = false;
+        for (const wh of this.liveWheels) {
+          const p = wh.body.getPosition();
+          const dentro = p.x >= z.x0 && p.x <= z.x1 && p.y - wh.radius < lv.heightAt(p.x) + 0.4;
+          if (!dentro) { z.inside.delete(wh); continue; }
+          any = true;
+          const entrou = !z.inside.has(wh);
+          z.inside.add(wh);
+          switch (z.type) {
+            case 'oleo': wh.zoneGrip = Math.min(wh.zoneGrip, 0.18); break;
+            case 'areia': wh.zoneGrip = Math.min(wh.zoneGrip, 0.6); break;
+            case 'pregos': if (entrou) this.damage(wh, TUNE.nailDamage * (1 + (z.o.t || 0)), p.x, p.y, 'pregos'); break;
+            case 'arame':
+              z.tick -= dt;
+              if (z.tick <= 0) { this.damage(wh, 4 + 5 * (z.o.t || 0), p.x, p.y, 'arame'); }
+              break;
+            case 'mina':
+              if (!z.dead) { z.dead = true; this.explode(z.o.x, lv.heightAt(z.o.x) + 0.1, z.o.power, z.o.radius); }
+              break;
+            case 'mola':
+              if (entrou && z.cd <= 0) {
+                z.cd = 1;
+                const up = z.o.power;
+                for (const b of [ch].concat(this.liveWheels.map(w => w.body))) { const v = b.getLinearVelocity(); b.setLinearVelocity(Vec2(v.x, Math.max(v.y, up))); }
+                this.events.push({ type: 'bounce', x: z.o.x, y: lv.heightAt(z.o.x) });
+              }
+              break;
+          }
+        }
+        if (z.type === 'arame' && z.tick <= 0) z.tick = 0.35;
+        if (any && (z.type === 'lama' || z.type === 'areia')) {
+          const v = ch.getLinearVelocity();
+          ch.applyForceToCenter(Vec2(-v.x * z.o.drag * this.totalMass, 0), true);
+        }
+      }
+      // aderência: dano da roda x zona
+      for (const wh of this.liveWheels) {
+        const f = (0.35 + 0.65 * (wh.hp / wh.maxHp)) * wh.zoneGrip;
+        if (Math.abs((wh.curGrip || 0) - f) > 0.01) {
+          wh.curGrip = f;
+          wh.fixture.setFriction(wh.grip * f);
+          for (let ce = wh.body.getContactList(); ce; ce = ce.next) ce.contact.resetFriction();
+        }
+      }
+    }
+
+    // ---------- acessórios: pulo, turbo e voo ----------
+    _accessories(dt, onGround) {
+      const ab = this.abil, ch = this.chassis, M = this.totalMass;
+      const running = this.state === 'running';
+      this.jumpCd = Math.max(0, this.jumpCd - dt);
+      if (running && ab.jump && this.input.jump && !this._jumpHeld && this.jumpCd <= 0 && onGround) {
+        for (const b of [ch].concat(this.liveWheels.map(w => w.body))) { const v = b.getLinearVelocity(); b.setLinearVelocity(Vec2(v.x, Math.max(v.y, 0) + ab.jump)); }
+        this.jumpCd = 1.2;
+        this.events.push({ type: 'jump' });
+      }
+      this._jumpHeld = this.input.jump;
+      this.turboOn = false; this.flying = false;
+      if (running && ab.thrust && this.input.turbo && this.fuel > 0) {
+        const a = ch.getAngle();
+        ch.applyForceToCenter(Vec2(Math.cos(a) * ab.thrust * M, Math.sin(a) * ab.thrust * M), true);
+        this.fuel = Math.max(0, this.fuel - dt);
+        this.turboOn = true;
+        if (ab.canFly) {
+          // asas + foguete: sustenta o carro no ar e segura o bico levemente pra cima
+          this.flying = true;
+          ch.applyForceToCenter(Vec2(0, -TUNE.gravity * M * Math.min(1.06, 0.5 + ab.lift * 0.2)), true);
+          const ang = Math.atan2(Math.sin(a), Math.cos(a));
+          ch.applyTorque((0.12 - ang) * 8 * M - ch.getAngularVelocity() * 2 * M, true);
+        }
+      } else if (ab.thrust) {
+        this.fuel = Math.min(ab.fuel, this.fuel + dt * 0.12); // recarrega devagar
+      }
+      // só asas: plana quando está caindo
+      if (ab.lift && !this.turboOn && this.airT > 0.2) {
+        const v = ch.getLinearVelocity();
+        if (v.y < 0) ch.applyForceToCenter(Vec2(0, Math.min(-v.y * 2.2, 8) * M * Math.min(1, ab.lift * 0.6)), true);
+      }
+    }
 
     // dano num bloco (ou roda) do carro
     damage(blk, amount, x, y, cause) {
@@ -284,7 +463,7 @@
       if (dmg < 0.5) return;
       blk.hp = Math.max(0, blk.hp - dmg);
       this.events.push({ type: 'hit', part: blk.cat, label: LABEL[blk.cat], dmg: Math.round(dmg), x, y, cause });
-      if (blk.cat === 'rodas') this._applyWheelGrip(blk);
+      if (blk.cat === 'rodas') blk.curGrip = -1; // recalcula a aderência no próximo passo
       if (blk.hp <= 0) this._breakBlock(blk, x, y);
     }
 
@@ -421,9 +600,11 @@
         ch.applyTorque(-Math.sign(ang) * ex * TUNE.wheelieAssist * this.totalMass, true);
       }
       // controle no ar: acelerar empina, freio abaixa o bico
-      if (this.airT > 0.12 && (gas || brake)) {
+      if (this.airT > 0.12 && (gas || brake) && !this.flying) {
         ch.applyTorque((gas ? 1 : -1) * TUNE.airTorque * this.totalMass, true);
       }
+      this._zones(dt);
+      this._accessories(dt, onGround);
 
       this._hits = new Map();
       this._obsHits = new Map();
@@ -448,12 +629,20 @@
         ud.hp -= h.d;
         const b = h.fix.getBody();
         const p = b.getPosition();
+        if (ud.hp <= 0 && ud.explosive) { this.explosions.push({ body: b, ud, delay: 0 }); continue; }
         if (ud.hp <= 0) {
           this.events.push({ type: 'smash', obstacle: ud.type, x: p.x, y: p.y + 0.3, size: obstacleSize(h.fix) });
           this.world.destroyBody(b);
           this.dynamicObs = this.dynamicObs.filter(d => d.body !== b);
           this.staticObs = this.staticObs.filter(d => d.body !== b);
         } else this.events.push({ type: 'crack', obstacle: ud.type, x: p.x, y: p.y });
+      }
+      for (let i = this.explosions.length - 1; i >= 0; i--) {
+        const e = this.explosions[i];
+        e.delay -= dt;
+        if (e.delay > 0) continue;
+        this.explosions.splice(i, 1);
+        if (this.dynamicObs.some(d => d.body === e.body)) this._detonate(e.body, e.ud);
       }
       if (this._pendingNails) {
         for (const wh of this._pendingNails) { const p = wh.body.getPosition(); this.damage(wh, TUNE.nailDamage, p.x, p.y, 'pregos'); }

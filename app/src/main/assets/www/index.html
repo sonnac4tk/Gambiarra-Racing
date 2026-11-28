@@ -59,14 +59,16 @@
     </div>
   </section>
 
-  <!-- FASES -->
+  <!-- MAPA DAS FASES -->
   <section id="levels" class="screen">
     <header class="topbar">
       <button class="btn icon" data-go="back">←</button>
-      <h2>Escolha a pista</h2>
+      <h2>Mapa</h2>
+      <div class="stars-total" id="starsTotal">★ 0</div>
       <div class="coins"><span class="coin-ico"></span><span class="coin-val">0</span></div>
     </header>
-    <div id="levelGrid" class="level-grid"></div>
+    <div id="mapWrap" class="map-wrap"><canvas id="mapCv" class="map-cv pixel"></canvas></div>
+    <div id="lvPanel" class="lv-panel"></div>
   </section>
 
   <!-- HUD DA CORRIDA -->
@@ -88,7 +90,13 @@
     <div id="warn" class="warn"></div>
     <div class="pedals">
       <div id="brakePedal" class="pedal brake"><span>FREIO<br><small>/ RÉ</small></span></div>
-      <div id="gasPedal" class="pedal gas"><span>ACELERA</span></div>
+      <div class="pedal-right">
+        <div class="act-btns">
+          <div id="jumpBtn" class="pedal act jump"><span>PULAR</span></div>
+          <div id="turboBtn" class="pedal act turbo"><span id="turboLbl">TURBO</span><div class="fuel"><i id="fuelBar"></i></div></div>
+        </div>
+        <div id="gasPedal" class="pedal gas"><span>ACELERA</span></div>
+      </div>
     </div>
   </section>
 
@@ -127,7 +135,9 @@
         <li><b>ACELERA</b> (direita) e <b>FREIO/RÉ</b> (esquerda). No ar, eles giram o carro.</li>
         <li>Cada pancada <b>quebra um pouco</b> a peça que bateu. Peça quebrada <b>cai do carro</b>, e o que ficar solto vai junto!</li>
         <li>Perdeu o <b>piloto</b>, <b>todos os motores</b> ou <b>todas as rodas</b>? Acabou. Capotou também.</li>
-        <li>Junte moedas e compre peças melhores. Proteja as rodas e o motor com blocos fortes na frente.</li>
+        <li>Cada obstáculo age de um jeito: <b>lama, areia e óleo</b> freiam ou fazem patinar, <b>barris, botijões e minas explodem</b>, <b>pregos e arame</b> ferem, <b>trampolins</b> lançam. Eles ficam mais difíceis a cada fase.</li>
+        <li><b>Extras:</b> a <b>mola</b> libera o botão PULAR, o <b>foguete</b> libera o TURBO e <b>foguete + asas</b> fazem o carro VOAR por alguns segundos.</li>
+        <li>No <b>mapa</b>, cada fase vale até <b>3 estrelas</b>: chegar, pegar 60% das moedas e chegar com o carro 60% inteiro.</li>
       </ul>
       <button class="btn big primary" id="helpClose">Bora!</button>
     </div>

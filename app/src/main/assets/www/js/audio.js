@@ -161,6 +161,8 @@
       this.play('quebra', 0.7, 0.85);
       if (!ok) this._noise(0.5, 700, 0.6);
     },
+    boom() { const ok = this.play('pedra', 1, 0.5); this.play('quebra', 1, 0.55); this.play('batida_2', 0.9, 0.5); if (!ok) this._noise(0.9, 400, 0.9); },
+    boing(curto) { this._tone(curto ? 260 : 180, curto ? 0.18 : 0.3, 'square', 0.09, curto ? 520 : 720); },
     coin() { if (!this.play('moeda', 0.5, 1 + Math.random() * 0.1)) { this._tone(988, 0.08, 'square', 0.08); setTimeout(() => this._tone(1319, 0.12, 'square', 0.08), 70); } },
     click() { if (!this.play('clique', 0.6, 1)) this._tone(600, 0.05, 'square', 0.06); },
     buy() { if (!this.play('compra', 0.8, 1)) { this._tone(523, 0.1, 'square', 0.1); setTimeout(() => this._tone(784, 0.15, 'square', 0.1), 90); } },

@@ -188,3 +188,29 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
   .editor-wrap { flex: none; height: 32vh; }
   .menu-wrap { flex-direction: column; }
 }
+
+/* mapa */
+.map-wrap { flex: 1; overflow-x: auto; overflow-y: hidden; touch-action: pan-x; background: #10121c; min-height: 0; }
+.map-cv { display: block; height: 100%; cursor: pointer; }
+.lv-panel { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--panel); border-top: var(--px) solid var(--line);
+  padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); min-height: 64px; }
+.lv-panel .lp-info { flex: 1; min-width: 0; }
+.lv-panel .lp-name { font-weight: 700; font-size: 17px; }
+.lv-panel .lp-meta { font-size: 12px; color: var(--muted); display: flex; gap: 12px; flex-wrap: wrap; }
+.lv-panel .lp-new { font-size: 12px; color: var(--yellow); }
+.lv-panel .lp-stars { font-size: 22px; color: var(--yellow); letter-spacing: 2px; }
+.lv-panel .lp-stars .off { color: #44495e; }
+.stars-total { font-weight: 700; color: var(--yellow); font-size: 18px; background: var(--line); padding: 5px 10px; border: var(--px) solid #000; }
+
+/* botões de acessórios na corrida */
+.pedal-right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.act-btns { display: flex; gap: 8px; }
+.pedal.act { width: clamp(70px, 12vw, 100px); height: clamp(48px, 15vh, 70px); font-size: clamp(11px, 2.2vh, 15px); flex-direction: column; gap: 3px; display: none; }
+.pedal.act.show { display: flex; }
+.pedal.jump { background: rgba(59,93,201,0.75); }
+.pedal.jump.down { background: #3b5dc9; }
+.pedal.turbo { background: rgba(239,125,87,0.75); }
+.pedal.turbo.down { background: #ef7d57; }
+.pedal.turbo.fly { background: rgba(115,239,247,0.6); color: #1a1c2c; text-shadow: none; }
+.fuel { width: 80%; height: 6px; background: #000; border: 1px solid #fff; }
+.fuel i { display: block; height: 100%; width: 100%; background: #ffcd38; }

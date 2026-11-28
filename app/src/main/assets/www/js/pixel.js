@@ -159,6 +159,37 @@
     }
   }
 
+  function drawAccessory(g, id, x0, y0) {
+    const R = (x, y, w, h, c) => g.rect(x0 + x, y0 + y, w, h, c);
+    switch (id) {
+      case 'mola': case 'molao': {
+        const c1 = id === 'molao' ? '#b13e53' : '#9aa3ab', c2 = id === 'molao' ? '#e05a6a' : '#d9dee2';
+        R(1, 0, 10, 2, K); R(2, 0, 8, 1, '#5a5a5a');
+        for (let i = 0; i < 4; i++) { R(2, 2 + i * 2, 8, 1, K); R(3, 2 + i * 2, 6, 1, i % 2 ? c1 : c2); R(i % 2 ? 2 : 9, 3 + i * 2, 1, 1, c1); }
+        R(1, 10, 10, 2, K); R(2, 10, 8, 1, '#5a5a5a');
+        break;
+      }
+      case 'rojao':
+        R(1, 4, 10, 5, K); R(2, 5, 8, 3, '#d62c1a'); R(4, 5, 1, 3, '#f1c40f'); R(7, 5, 1, 3, '#f1c40f');
+        R(0, 5, 2, 3, '#5a5a5a'); R(10, 5, 2, 3, '#e8d39a'); R(11, 3, 1, 2, '#3a3a3a');
+        break;
+      case 'foguete':
+        R(1, 3, 9, 6, K); R(2, 4, 7, 4, '#c9d1d9'); R(2, 4, 7, 1, '#eef3f7'); R(9, 4, 2, 4, K); R(9, 5, 2, 2, '#d62c1a');
+        R(0, 4, 2, 4, '#3a3a3a'); R(2, 1, 3, 3, K); R(3, 2, 2, 1, '#b13e53'); R(2, 8, 3, 3, K); R(3, 9, 2, 1, '#b13e53');
+        R(5, 5, 2, 2, '#3b5dc9');
+        break;
+      case 'asalona': case 'asaalu': {
+        const pano = id === 'asaalu' ? '#c9d1d9' : '#e2cf9a', sombra = id === 'asaalu' ? '#8a95a0' : '#b39a5a';
+        for (let i = 0; i < 6; i++) { R(1 + i, 5 - Math.floor(i / 2), 11 - i * 2 > 0 ? 11 - i : 1, 1, pano); }
+        R(0, 6, 12, 3, K); R(1, 6, 10, 2, pano); R(1, 7, 10, 1, sombra);
+        R(1, 3, 6, 3, pano); R(0, 3, 1, 3, K); R(1, 2, 6, 1, K);
+        if (id === 'asaalu') { g.px(x0 + 3, y0 + 7, '#ffffff'); g.px(x0 + 6, y0 + 7, '#ffffff'); g.px(x0 + 9, y0 + 7, '#ffffff'); }
+        else { R(1, 9, 10, 1, '#7a5230'); }
+        break;
+      }
+    }
+  }
+
   // rachaduras conforme o dano (estágio 1 ou 2)
   function drawCracks(g, stage, x0, y0, seed) {
     const R = rng(seed);
@@ -184,6 +215,7 @@
       else if (cp.cat === 'vidro') drawGlass(g, cp.part.id, 0, 0);
       else if (cp.cat === 'motor') drawEngine(g, cp.part.id, 0, 0);
       else if (cp.cat === 'piloto') drawPilot(g, 0, 0);
+      else if (cp.cat === 'acessorios') drawAccessory(g, cp.part.id, 0, 0);
       if (stage) drawCracks(g, stage, 0, 0, c * 31 + r * 17 + 5);
       return g.cv;
     });
@@ -328,6 +360,22 @@
         g.rect(1, 1, W - 2, H - 2, '#2a2a2a');
         for (let i = 2; i < W - 2; i += 3) g.rect(i, 1, 1, H - 2, '#3e3e3e');
         g.rect(2, 1, W - 4, 1, '#454545');
+      } else if (kind === 'cerca') {
+        g.rect(0, 0, W, H, K); g.rect(1, 1, W - 2, H - 1, '#b98a50'); g.rect(1, 1, 1, H - 1, '#d8aa6a');
+        g.rect(0, 0, W, 2, K); for (let y = 4; y < H; y += 6) g.px(1, y, '#7a5020');
+      } else if (kind === 'tijolo') {
+        g.rect(0, 0, W, H, '#5a2a1c'); g.rect(1, 1, W - 2, H - 2, '#b5502e'); g.rect(1, 1, W - 2, 1, '#d8724a');
+        g.px(3, 4, '#8a3a1e'); g.px(W - 4, 3, '#8a3a1e');
+      } else if (kind === 'barril') {
+        g.rect(0, 0, W, H, K); g.rect(1, 1, W - 2, H - 2, '#c0302a');
+        g.rect(1, 1, 2, H - 2, '#e05a4a'); g.rect(W - 3, 1, 2, H - 2, '#80201a');
+        g.rect(1, Math.round(H * 0.3), W - 2, 1, '#601810'); g.rect(1, Math.round(H * 0.68), W - 2, 1, '#601810');
+        const cx = Math.round(W / 2) - 3, cy = Math.round(H / 2) - 3;
+        g.rect(cx, cy, 7, 6, '#f1c40f'); g.rect(cx + 3, cy + 1, 1, 3, K); g.px(cx + 3, cy + 5, K);
+      } else if (kind === 'botijao') {
+        g.rect(1, 2, W - 2, H - 2, K); g.rect(0, 4, W, H - 6, K);
+        g.rect(1, 4, W - 2, H - 6, '#e07a1a'); g.rect(1, 4, 2, H - 6, '#ff9a3a'); g.rect(2, 3, W - 4, 1, '#e07a1a');
+        g.rect(Math.round(W / 2) - 2, 0, 4, 3, '#7f8c8d'); g.rect(1, Math.round(H * 0.55), W - 2, 2, '#a04a10');
       } else if (kind === 'tambor') {
         g.rect(0, 0, W, H, K); g.rect(1, 1, W - 2, H - 2, '#2d6cb3');
         g.rect(1, 1, 2, H - 2, '#4f8fd6'); g.rect(W - 3, 1, 2, H - 2, '#1f4f87');
@@ -386,6 +434,17 @@
       for (let x = 2; x < W - 1; x += 3) { g.rect(x, 1, 1, 4, '#c9ced3'); g.px(x, 1, '#ffffff'); g.px(x, 4, '#8a8f94'); }
       return g.cv;
     });
+  }
+
+  // ---------- zonas (desenhadas coluna a coluna sobre o chão) ----------
+  // devolve as cores de um pixel da zona na coluna x (px) e linha relativa dy (0 = superfície)
+  function zonePixel(type, x, dy, t) {
+    switch (type) {
+      case 'lama': if (dy < -1 || dy > 3) return null; if (dy === -1) return ((x * 7) % 11 === 0) ? '#6b4423' : null; return dy === 0 ? ((x + Math.floor(t * 3)) % 9 === 0 ? '#8a6a44' : '#5a3a1c') : '#4a2e16';
+      case 'oleo': if (dy < 0 || dy > 2) return null; return dy === 0 ? ((x * 5 + Math.floor(t * 4)) % 13 < 2 ? '#6a7aa0' : '#151520') : '#0e0e14';
+      case 'areia': if (dy < -1 || dy > 3) return null; if (dy === -1) return (x % 4 === 0) ? '#e8d39a' : null; return ((x * 3 + dy * 5) % 7 === 0) ? '#c8a860' : '#dcc07a';
+      default: return null;
+    }
   }
 
   // ---------- cenários (parallax em pixel art) ----------
@@ -514,6 +573,6 @@
     PPM, CPX, K, shade, mix, canvas,
     blockSprite, wheelSprite, coinFrame,
     rockSprite, boxSprite, logSprite, barrierSprite, rampSprite, nailsSprite,
-    sceneLayers, groundTile, TW
+    sceneLayers, groundTile, TW, zonePixel
   };
 })(typeof window !== 'undefined' ? window : globalThis);

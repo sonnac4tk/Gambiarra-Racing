@@ -7,8 +7,8 @@
 
   function defaults() {
     const owned = {};
-    for (const cat in GR.PARTS) owned[cat] = [GR.PARTS[cat][0].id];
-    return { coins: 150, owned, car: GR.defaultCar(), garage: 'g6x4', unlocked: 1, best: {}, completed: {}, sound: true, music: true, races: 0 };
+    for (const cat in GR.PARTS) owned[cat] = cat === 'acessorios' ? [] : [GR.PARTS[cat][0].id];
+    return { coins: 150, owned, car: GR.defaultCar(), garage: 'g6x4', unlocked: 1, best: {}, completed: {}, stars: {}, sound: true, music: true, races: 0 };
   }
 
   // traz o que der da versão antiga (antes da montagem livre)

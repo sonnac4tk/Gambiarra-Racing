@@ -37,6 +37,14 @@
       { id: 'trator', name: 'Rodão de Trator', desc: 'Tirado de um trator que nem andava.', price: 5000, radius: 0.46, grip: 1.8, susp: 4.5, damp: 0.7, mass: 0.32, hp: 150, prot: 0.07 },
       { id: 'monstro', name: 'Pneu Monstro', desc: 'Passa por cima de qualquer problema.', price: 11000, radius: 0.56, grip: 2.1, susp: 4.7, damp: 0.72, mass: 0.4, hp: 210, prot: 0.09 }
     ],
+    acessorios: [
+      { id: 'mola', name: 'Mola de Colchão', desc: 'Dá um pulinho. Libera o botão PULAR.', price: 800, mass: 0.15, hp: 30, prot: 0, jump: 5 },
+      { id: 'molao', name: 'Mola de Caminhão', desc: 'Pula alto de verdade. Botão PULAR.', price: 3500, mass: 0.3, hp: 60, prot: 0.02, jump: 8 },
+      { id: 'rojao', name: 'Rojão de São João', desc: 'Empurrão curtinho. Libera o botão TURBO.', price: 1500, mass: 0.15, hp: 25, prot: 0, thrust: 9, fuel: 2.5 },
+      { id: 'foguete', name: 'Foguete de Sucata', desc: 'Turbo forte e mais combustível. Botão TURBO.', price: 6000, mass: 0.4, hp: 60, prot: 0.03, thrust: 15, fuel: 4 },
+      { id: 'asalona', name: 'Asa de Lona', desc: 'Plana nas quedas. Com um foguete: o carro VOA!', price: 1200, mass: 0.1, hp: 20, prot: 0, lift: 1 },
+      { id: 'asaalu', name: 'Asa de Alumínio', desc: 'Sustenta mais no ar. Com foguete: voa mais longe.', price: 5000, mass: 0.18, hp: 45, prot: 0.02, lift: 1.6 }
+    ],
     design: [
       { id: 'ferrugem', name: 'Ferrugem Raiz', desc: 'A cor original de fábrica: laranja-oxidado.', price: 0, prot: 0, power: 0, coins: 0, grip: 0,
         colors: ['#a0522d', '#c9733f', '#6e3519'] },
@@ -66,6 +74,7 @@
     { key: 'rodas', label: 'Rodas', icon: '🛞', place: true },
     { key: 'motor', label: 'Motor', icon: '⚙️', place: true },
     { key: 'vidro', label: 'Vidro', icon: '🪟', place: true },
+    { key: 'acessorios', label: 'Extras', icon: '🚀', place: true },
     { key: 'design', label: 'Pintura', icon: '🎨' },
     { key: 'garagem', label: 'Garagem', icon: '🏚️' }
   ];
@@ -73,32 +82,67 @@
   // banco do piloto (peça única e obrigatória)
   const PILOTO = { id: 'piloto', name: 'Banco do Piloto', mass: 0.22, hp: 45, prot: 0 };
 
-  const LEVELS = [
-    { id: 1, scene: 'campo', name: 'Estradinha de Terra', length: 280, amp: 1.6, bumps: 6, maxSlope: 0.45, every: 46, seed: 101,
-      types: { caixa: 3, pedra: 2, pneus: 2, rampa: 1 }, reward: 300,
-      theme: { sky1: '#7ec8f0', sky2: '#d8f1ff', hill: '#9fc98a', ground: '#8b5a2b', top: '#5fa83a', rock: '#8a8278' } },
-    { id: 2, scene: 'ferrovelho', name: 'Morro do Ferro-Velho', length: 380, amp: 3.0, bumps: 9, maxSlope: 0.6, every: 40, seed: 202,
-      types: { caixa: 2, pedra: 3, pneus: 2, tora: 2, rampa: 1 }, reward: 600,
-      theme: { sky1: '#f6b26b', sky2: '#ffe5c2', hill: '#c9a074', ground: '#7a4b25', top: '#9c7a3c', rock: '#7d7369' } },
-    { id: 3, scene: 'pedreira', name: 'Pedreira Abandonada', length: 480, amp: 4.2, bumps: 12, maxSlope: 0.75, every: 36, seed: 303,
-      types: { pedra: 4, tora: 2, barreira: 2, pregos: 2, caixa: 1, rampa: 1 }, reward: 1000,
-      theme: { sky1: '#9fb6c9', sky2: '#e3e9ee', hill: '#a5a5a0', ground: '#6b6660', top: '#8d8a80', rock: '#5e5a55' } },
-    { id: 4, scene: 'lixao', name: 'Lixão Radical', length: 580, amp: 5.2, bumps: 15, maxSlope: 0.85, every: 32, seed: 404,
-      types: { caixa: 2, pedra: 2, pneus: 3, tora: 2, tambor: 3, pregos: 2, barreira: 1, rampa: 1 }, reward: 1600,
-      theme: { sky1: '#a3b86c', sky2: '#e9f0c9', hill: '#7f8c4a', ground: '#4f4a35', top: '#6f7a3a', rock: '#5a5648' } },
-    { id: 5, scene: 'serra', name: 'Serra da Gambiarra', length: 680, amp: 6.8, bumps: 18, maxSlope: 0.95, every: 29, seed: 505,
-      types: { pedra: 3, tora: 3, barreira: 2, pregos: 2, tambor: 2, rampa: 1 }, reward: 2400,
-      theme: { sky1: '#5d8fc9', sky2: '#cfe3f7', hill: '#4f7c5a', ground: '#4b3a2a', top: '#3f8a3c', rock: '#6d6a66' } },
-    { id: 6, scene: 'desmanche', name: 'Trilha do Desmanche', length: 780, amp: 7.8, bumps: 22, maxSlope: 1.05, every: 26, seed: 606,
-      types: { pedra: 3, tora: 2, barreira: 3, pregos: 3, tambor: 2, pneus: 2, caixa: 1, rampa: 1 }, reward: 3500,
-      theme: { sky1: '#c96b5d', sky2: '#f7d6cf', hill: '#8a5a4f', ground: '#5a3626', top: '#8a5a2a', rock: '#6b5650' } },
-    { id: 7, scene: 'vulcao', name: 'Vulcão do Ferro-Velho', length: 880, amp: 9.0, bumps: 26, maxSlope: 1.15, every: 23, seed: 707,
-      types: { pedra: 4, barreira: 3, pregos: 3, tambor: 3, tora: 2, rampa: 1 }, reward: 5000,
-      theme: { sky1: '#3b1f2b', sky2: '#a8452f', hill: '#4a2a2a', ground: '#2a1a16', top: '#7a2e12', rock: '#3d3533' } },
-    { id: 8, scene: 'inferno', name: 'Inferno da Gambiarra', length: 1000, amp: 10.5, bumps: 30, maxSlope: 1.25, every: 20, seed: 808,
-      types: { pedra: 4, barreira: 4, pregos: 3, tambor: 3, tora: 3, pneus: 2, caixa: 1, rampa: 1 }, reward: 8000,
-      theme: { sky1: '#14121f', sky2: '#4a2a5e', hill: '#2c2140', ground: '#1c1626', top: '#5e2a7a', rock: '#3a3348' } }
+  // ---------- obstáculos: comportamento e em que fase aparecem pela primeira vez ----------
+  const OBSTACLES = {
+    caixa: { name: 'Caixote', kind: 'quebra', desc: 'Quebra fácil.', unlock: 1, w: 3 },
+    pedra: { name: 'Pedra', kind: 'quebra', desc: 'Dura. Bata forte ou passe por cima.', unlock: 1, w: 3 },
+    rampa: { name: 'Rampa', kind: 'ajuda', desc: 'Joga o carro pro alto.', unlock: 1, w: 1 },
+    cerca: { name: 'Cerca de Madeira', kind: 'quebra', desc: 'Quebra fácil, mas segura o carro.', unlock: 2, w: 2 },
+    pneus: { name: 'Pilha de Pneus', kind: 'quebra', desc: 'Quica e empurra o carro de volta.', unlock: 3, w: 2 },
+    lama: { name: 'Lamaçal', kind: 'freia', desc: 'Freia o carro. Entre com velocidade!', unlock: 4, w: 2 },
+    tambor: { name: 'Tambor', kind: 'quebra', desc: 'Pesado, dá pra empurrar.', unlock: 6, w: 2 },
+    pregos: { name: 'Tábua de Pregos', kind: 'fere', desc: 'Fura os pneus.', unlock: 8, w: 2 },
+    tora: { name: 'Tora Rolando', kind: 'rola', desc: 'Rola morro abaixo na sua direção.', unlock: 10, w: 2 },
+    barril: { name: 'Barril Explosivo', kind: 'explode', desc: 'EXPLODE na batida e arremessa tudo.', unlock: 12, w: 2 },
+    mola: { name: 'Trampolim', kind: 'ajuda', desc: 'Lança o carro pra cima.', unlock: 14, w: 1 },
+    oleo: { name: 'Mancha de Óleo', kind: 'freia', desc: 'As rodas escorregam.', unlock: 16, w: 2 },
+    barreira: { name: 'Barreira de Concreto', kind: 'quebra', desc: 'Muito dura. Melhor pular.', unlock: 19, w: 2 },
+    arame: { name: 'Arame Farpado', kind: 'fere', desc: 'Arranha tudo que encosta.', unlock: 22, w: 2 },
+    areia: { name: 'Areia Fofa', kind: 'freia', desc: 'Freia e as rodas patinam.', unlock: 26, w: 2 },
+    tijolos: { name: 'Muro de Tijolos', kind: 'quebra', desc: 'Desmorona em pedaços pesados.', unlock: 30, w: 2 },
+    botijao: { name: 'Botijão de Gás', kind: 'explode', desc: 'Explosão enorme.', unlock: 35, w: 2 },
+    mina: { name: 'Mina Terrestre', kind: 'explode', desc: 'Escondida no chão. Explode quando a roda passa.', unlock: 40, w: 2 }
+  };
+
+  // ---------- regiões do mapa (cada uma com seu cenário) ----------
+  const REGIONS = [
+    { scene: 'campo', name: 'Estradinha de Terra', theme: { sky1: '#7ec8f0', sky2: '#d8f1ff', hill: '#9fc98a', ground: '#8b5a2b', top: '#5fa83a', rock: '#8a8278' } },
+    { scene: 'ferrovelho', name: 'Morro do Ferro-Velho', theme: { sky1: '#f6b26b', sky2: '#ffe5c2', hill: '#c9a074', ground: '#7a4b25', top: '#9c7a3c', rock: '#7d7369' } },
+    { scene: 'pedreira', name: 'Pedreira Abandonada', theme: { sky1: '#9fb6c9', sky2: '#e3e9ee', hill: '#a5a5a0', ground: '#6b6660', top: '#8d8a80', rock: '#5e5a55' } },
+    { scene: 'lixao', name: 'Lixão Radical', theme: { sky1: '#a3b86c', sky2: '#e9f0c9', hill: '#7f8c4a', ground: '#4f4a35', top: '#6f7a3a', rock: '#5a5648' } },
+    { scene: 'serra', name: 'Serra da Gambiarra', theme: { sky1: '#5d8fc9', sky2: '#cfe3f7', hill: '#4f7c5a', ground: '#4b3a2a', top: '#3f8a3c', rock: '#6d6a66' } },
+    { scene: 'desmanche', name: 'Trilha do Desmanche', theme: { sky1: '#c96b5d', sky2: '#f7d6cf', hill: '#8a5a4f', ground: '#5a3626', top: '#8a5a2a', rock: '#6b5650' } },
+    { scene: 'vulcao', name: 'Vulcão do Ferro-Velho', theme: { sky1: '#3b1f2b', sky2: '#a8452f', hill: '#4a2a2a', ground: '#2a1a16', top: '#7a2e12', rock: '#3d3533' } },
+    { scene: 'inferno', name: 'Inferno da Gambiarra', theme: { sky1: '#14121f', sky2: '#4a2a5e', hill: '#2c2140', ground: '#1c1626', top: '#5e2a7a', rock: '#3a3348' } }
   ];
+  const REGION_SIZES = [7, 7, 7, 7, 7, 7, 8, 8]; // 58 fases
+
+  // monta a definição de cada fase: tudo fica mais difícil conforme avança
+  function makeLevelDef(n) {
+    const total = REGION_SIZES.reduce((a, b) => a + b, 0);
+    let ri = 0, acc = 0;
+    while (n > acc + REGION_SIZES[ri]) { acc += REGION_SIZES[ri]; ri++; }
+    const reg = REGIONS[ri], k = n - acc;
+    const t = (n - 1) / (total - 1);
+    const types = {};
+    for (const id in OBSTACLES) {
+      const ob = OBSTACLES[id];
+      if (ob.unlock > n) continue;
+      // obstáculo recém-liberado aparece mais nas fases seguintes
+      types[id] = ob.w * (n - ob.unlock < 3 ? 2.5 : 1);
+    }
+    const novos = Object.keys(OBSTACLES).filter(id => OBSTACLES[id].unlock === n);
+    return {
+      id: n, region: ri, scene: reg.scene, regionName: reg.name, name: reg.name + ' ' + k, theme: reg.theme,
+      length: Math.round((260 + 900 * t + (n % 3) * 25) / 10) * 10,
+      amp: 1.4 + 9.2 * t, bumps: Math.round(6 + 26 * t), maxSlope: 0.42 + 0.85 * t,
+      every: Math.max(15, 44 - 28 * t), seed: 1000 + n * 37, diff: t,
+      types, novos,
+      reward: Math.round((250 + 110 * n + 2500 * t * t) / 10) * 10
+    };
+  }
+  const LEVELS = [];
+  for (let n = 1; n <= REGION_SIZES.reduce((a, b) => a + b, 0); n++) LEVELS.push(makeLevelDef(n));
 
   function getPart(cat, id) {
     const list = PARTS[cat];
@@ -194,7 +238,7 @@
   // atributos do carro montado
   function computeStats(car) {
     const d = getPart('design', car.design);
-    let mass = 0, mx = 0, my = 0, power = 0, maxSpeed = 0, hp = 0, prot = 0, nprot = 0, wheels = [], grip = 0, nMotor = 0;
+    let mass = 0, mx = 0, my = 0, power = 0, maxSpeed = 0, hp = 0, prot = 0, nprot = 0, wheels = [], grip = 0, nMotor = 0, jump = 0, thrust = 0, fuel = 0, lift = 0;
     for (let r = 0; r < car.rows; r++) for (let c = 0; c < car.cols; c++) {
       const cp = cellPart(car.cells[r][c]);
       if (!cp) continue;
@@ -203,6 +247,11 @@
       hp += p.hp; prot += p.prot || 0; nprot++;
       if (cp.cat === 'motor') { power += p.torque; maxSpeed = Math.max(maxSpeed, p.speed); nMotor++; }
       if (cp.cat === 'rodas') { wheels.push(p); grip += p.grip; }
+      if (cp.cat === 'acessorios') {
+        if (p.jump) jump = Math.max(jump, p.jump);
+        if (p.thrust) { thrust += p.thrust; fuel += p.fuel; }
+        if (p.lift) lift += p.lift;
+      }
     }
     const meanR = wheels.length ? wheels.reduce((a, w) => a + w.radius, 0) / wheels.length : 0.3;
     // vários motores: soma a força, a velocidade é a do mais rápido (com um bônus pequeno)
@@ -219,7 +268,9 @@
       totalHp: hp,
       coinMult: 1 + d.coins,
       powerToWeight: mass ? power / mass : 0,
-      nMotor, nWheels: wheels.length
+      nMotor, nWheels: wheels.length,
+      jump, thrust: Math.min(thrust, 24), fuel, lift: Math.min(lift, 4),
+      canFly: thrust > 0 && lift > 0
     };
   }
 
@@ -227,6 +278,8 @@
   GR.PILOTO = PILOTO;
   GR.CATEGORIES = CATEGORIES;
   GR.LEVELS = LEVELS;
+  GR.REGIONS = REGIONS;
+  GR.OBSTACLES = OBSTACLES;
   GR.CELL = CELL;
   GR.getPart = getPart;
   GR.cellPart = cellPart;

@@ -165,6 +165,9 @@
       else if (st.com.x < minX) tips.push('⚠ Peso atrás das rodas: vai empinar.');
     }
     if (st.nMotor && st.powerToWeight < 8) tips.push('⚠ Motor fraco para tanto peso: vai sofrer nas subidas.');
+    if (st.canFly) tips.push('✈ Foguete + asas: o botão VOAR está liberado!');
+    else if (st.lift) tips.push('💡 Asa sozinha só plana. Junte um foguete para VOAR.');
+    if (st.jump) tips.push('⬆ Mola instalada: botão PULAR liberado.');
     return tips;
   }
 
@@ -204,6 +207,7 @@
   function partLines(cat, p) {
     switch (cat) {
       case 'estrutura': case 'vidro': return [['Peso', kg(p.mass) + ' kg'], ['Resist.', p.hp + ' HP'], ['Prot.', Math.round(p.prot * 100) + '%']];
+      case 'acessorios': return [p.jump ? ['Pulo', p.jump + ' m/s'] : p.thrust ? ['Empurrão', p.thrust] : ['Sustentação', p.lift], p.fuel ? ['Combustível', p.fuel + ' s'] : null, ['Peso', kg(p.mass) + ' kg'], ['Resist.', p.hp + ' HP']].filter(Boolean);
       case 'motor': return [['Potência', p.torque + ' cv'], ['Giro', fmt(p.speed * 100) + ' rpm'], ['Peso', kg(p.mass) + ' kg'], ['Resist.', p.hp + ' HP']];
       case 'rodas': return [['Tamanho', (p.radius * 2).toFixed(2) + ' m'], ['Aderência', p.grip.toFixed(2)], ['Peso', kg(p.mass) + ' kg'], ['Resist.', p.hp + ' HP']];
       case 'design': {
@@ -281,40 +285,132 @@
     $('#toolErase').classList.toggle('active', state.tool === 'erase');
   }
 
-  // ---------------- fases ----------------
-  function renderLevels() {
-    const grid = $('#levelGrid');
-    grid.innerHTML = GR.LEVELS.map((lv, i) => {
-      const locked = i + 1 > save.unlocked;
-      const best = save.best[lv.id] || 0;
-      const done = save.completed[lv.id];
-      return `<div class="level ${locked ? 'locked' : ''}" data-level="${i}">
-        <canvas class="lvbg pixel" data-scene="${i}"></canvas>
-        ${done ? '<span class="done">🏁</span>' : ''}
-        <div class="lv-top"><div class="lnum">FASE ${lv.id}</div><div class="lname">${lv.name}</div></div>
-        <div class="lv-bottom"><div class="lmeta"><span>${lv.length} m</span><span>🏆 ${fmt(lv.reward)}</span></div>
-        <div class="lbest"><i style="width:${Math.round(best * 100)}%"></i></div></div>
-      </div>`;
-    }).join('');
-    $$('#levelGrid canvas[data-scene]').forEach(cv => {
-      const lv = GR.LEVELS[+cv.dataset.scene];
-      const H = 72, W = 128, L = P.sceneLayers(lv.scene, lv.theme, 216);
-      cv.width = W; cv.height = H;
-      const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
-      x.drawImage(L.sky, 0, 0, W, H); x.drawImage(L.far, -60, -70); x.drawImage(L.mid, -60, -70);
-      const tile = P.groundTile(lv.scene, lv.theme);
-      for (let xx = 0; xx < W; xx += 16) x.drawImage(tile, xx, 62);
-      x.fillStyle = lv.theme.top; x.fillRect(0, 62, W, 2);
+  // ---------------- mapa das fases ----------------
+  const MAP_H = 216;
+  let mapCache = null;     // desenho fixo do mapa
+  function mapLayout() {
+    const nodes = [];
+    let x = 46, lastR = -1;
+    const gaps = [];
+    GR.LEVELS.forEach((lv, i) => {
+      if (lv.region !== lastR) { if (lastR >= 0) { x += 26; } gaps.push({ r: lv.region, x: x - 30 }); lastR = lv.region; }
+      const y = Math.round(MAP_H * 0.52 + Math.sin(i * 0.95) * 46 + Math.sin(i * 0.37) * 14);
+      nodes.push({ i, lv, x, y });
+      x += 42;
     });
-    $$('#levelGrid .level').forEach(el => el.addEventListener('click', () => {
-      const i = +el.dataset.level;
-      GR.Audio.init();
-      if (i + 1 > save.unlocked) { GR.Audio.error(); toast('Termine a fase anterior para liberar!'); return; }
-      if (!checkCar()) return;
-      GR.Audio.click();
-      startRace(i);
-    }));
+    return { nodes, regions: gaps, W: x + 30 };
   }
+  const MAP = mapLayout();
+
+  function starsOf(id) { return (save.stars && save.stars[id]) || (save.completed[id] ? 1 : 0); }
+
+  function buildMapCache() {
+    const W = MAP.W, H = MAP_H;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+    // fundo: cenário de cada região
+    MAP.regions.forEach((rg, k) => {
+      const reg = GR.REGIONS[rg.r], next = MAP.regions[k + 1];
+      const x0 = Math.max(0, rg.x), x1 = next ? next.x : W;
+      const L = P.sceneLayers(reg.scene, reg.theme, H);
+      x.save(); x.beginPath(); x.rect(x0, 0, x1 - x0, H); x.clip();
+      x.drawImage(L.sky, x0, 0, x1 - x0, H);
+      for (let xx = x0 - (x0 % P.TW); xx < x1; xx += P.TW) { x.drawImage(L.far, xx, -40); x.drawImage(L.mid, xx, -30); }
+      const tile = P.groundTile(reg.scene, reg.theme);
+      for (let xx = x0; xx < x1; xx += 16) for (let yy = H - 34; yy < H; yy += 16) x.drawImage(tile, xx, yy);
+      x.fillStyle = reg.theme.top; x.fillRect(x0, H - 34, x1 - x0, 3);
+      x.restore();
+      // placa da região
+      if (k > 0) { x.fillStyle = '#1c1712'; x.fillRect(x0 - 1, 0, 3, H); }
+      const nome = reg.name;
+      const tw = nome.length * 4 + 6;
+      x.fillStyle = 'rgba(16,18,28,0.85)'; x.fillRect(x0 + 6, 8, tw, 11);
+      GR.drawPixelText(x, nome, x0 + 9, 11, '#ffcd38', 1, 'left');
+    });
+    // estrada ligando as fases
+    for (let i = 0; i < MAP.nodes.length - 1; i++) {
+      const a = MAP.nodes[i], b = MAP.nodes[i + 1];
+      const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2);
+      for (let k = 0; k <= n; k++) {
+        const px = Math.round(a.x + (b.x - a.x) * k / n), py = Math.round(a.y + (b.y - a.y) * k / n);
+        x.fillStyle = '#3a2a1c'; x.fillRect(px - 4, py - 4, 8, 8);
+      }
+      for (let k = 0; k <= n; k++) {
+        const px = Math.round(a.x + (b.x - a.x) * k / n), py = Math.round(a.y + (b.y - a.y) * k / n);
+        x.fillStyle = '#c8a46a'; x.fillRect(px - 3, py - 3, 6, 6);
+        if (k % 4 === 0) { x.fillStyle = '#e8d39a'; x.fillRect(px - 1, py - 1, 2, 2); }
+      }
+    }
+    mapCache = cv;
+  }
+
+  function drawMap(t) {
+    const cv = $('#mapCv');
+    if (!mapCache) buildMapCache();
+    if (cv.width !== MAP.W) { cv.width = MAP.W; cv.height = MAP_H; }
+    const wrap = $('#mapWrap');
+    const h = wrap.clientHeight;
+    cv.style.height = h + 'px'; cv.style.width = Math.round(MAP.W * h / MAP_H) + 'px';
+    const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+    x.drawImage(mapCache, 0, 0);
+    for (const nd of MAP.nodes) {
+      const id = nd.lv.id, locked = id > save.unlocked, st = starsOf(id), sel = state.mapSel === nd.i;
+      const cur = id === save.unlocked && !save.completed[id];
+      const r = 8, yb = nd.y + (cur ? Math.round(Math.sin(t * 6) * 2) : 0);
+      x.fillStyle = '#1c1712';
+      x.fillRect(nd.x - r - 1, yb - r + 1, (r + 1) * 2, (r - 1) * 2); x.fillRect(nd.x - r + 1, yb - r - 1, (r - 1) * 2, (r + 1) * 2);
+      x.fillStyle = locked ? '#5d6275' : st > 0 ? '#38b764' : '#ef7d57';
+      x.fillRect(nd.x - r, yb - r + 2, r * 2, (r - 2) * 2); x.fillRect(nd.x - r + 2, yb - r, (r - 2) * 2, r * 2);
+      x.fillStyle = 'rgba(255,255,255,0.3)'; x.fillRect(nd.x - r + 2, yb - r + 1, (r - 2) * 2, 2);
+      if (sel) { x.fillStyle = '#ffcd38'; for (const [dx, dy] of [[-r - 3, -r - 3], [r, -r - 3], [-r - 3, r], [r, r]]) x.fillRect(nd.x + dx, yb + dy, 3, 3); }
+      GR.drawPixelText(x, locked ? '?' : String(id), nd.x, yb - 2, '#ffffff', 1, 'center');
+      for (let k = 0; k < 3; k++) { x.fillStyle = k < st ? '#ffcd38' : 'rgba(0,0,0,0.45)'; x.fillRect(nd.x - 7 + k * 5, yb + r + 3, 3, 3); }
+      if (cur) { // carrinho em cima da fase atual
+        x.fillStyle = '#1c1712'; x.fillRect(nd.x - 5, yb - r - 9, 10, 5); x.fillStyle = '#ef7d57'; x.fillRect(nd.x - 4, yb - r - 8, 8, 3);
+        x.fillStyle = '#1c1712'; x.fillRect(nd.x - 4, yb - r - 4, 3, 3); x.fillRect(nd.x + 1, yb - r - 4, 3, 3);
+      }
+    }
+  }
+
+  function selectLevel(i) {
+    state.mapSel = i;
+    const lv = GR.LEVELS[i], locked = lv.id > save.unlocked, st = starsOf(lv.id);
+    const novos = (lv.novos || []).filter(id => lv.id > 1 || true).map(id => GR.OBSTACLES[id]);
+    const stars = [0, 1, 2].map(k => `<span class="${k < st ? '' : 'off'}">★</span>`).join('');
+    const novoTxt = novos.length && lv.id > 1 ? `<div class="lp-new">Novo: ${novos.map(o => '<b>' + o.name + '</b> — ' + o.desc).join(' · ')}</div>` : '';
+    $('#lvPanel').innerHTML = `<div class="lp-stars">${stars}</div>
+      <div class="lp-info"><div class="lp-name">Fase ${lv.id} · ${lv.name}</div>
+      <div class="lp-meta"><span>${lv.length} m</span><span>🏆 ${fmt(lv.reward)}</span><span>${Object.keys(lv.types).length} tipos de obstáculo</span></div>${novoTxt}</div>
+      <button class="btn primary big" id="lvGo" ${locked ? 'disabled' : ''}>${locked ? '🔒 BLOQUEADA' : '▶ CORRER'}</button>`;
+    $('#lvGo').addEventListener('click', () => {
+      GR.Audio.init();
+      if (locked) { GR.Audio.error(); return; }
+      if (!checkCar()) return;
+      GR.Audio.click(); startRace(i);
+    });
+  }
+
+  function renderLevels() {
+    mapCache = null;
+    let total = 0; for (const lv of GR.LEVELS) total += starsOf(lv.id);
+    $('#starsTotal').textContent = '★ ' + total + ' / ' + GR.LEVELS.length * 3;
+    const cur = Math.min(GR.LEVELS.length - 1, save.unlocked - 1);
+    selectLevel(state.mapSel !== undefined && GR.LEVELS[state.mapSel].id <= save.unlocked ? state.mapSel : cur);
+    requestAnimationFrame(() => {
+      drawMap(0);
+      const nd = MAP.nodes[state.mapSel], wrap = $('#mapWrap');
+      const sc = wrap.clientHeight / MAP_H;
+      wrap.scrollLeft = Math.max(0, nd.x * sc - wrap.clientWidth / 2);
+    });
+  }
+
+  $('#mapCv').addEventListener('click', e => {
+    const cv = $('#mapCv'), r = cv.getBoundingClientRect();
+    const mx = (e.clientX - r.left) / r.width * MAP.W, my = (e.clientY - r.top) / r.height * MAP_H;
+    let best = null, bd = 16;
+    for (const nd of MAP.nodes) { const d = Math.hypot(nd.x - mx, nd.y - my); if (d < bd) { bd = d; best = nd; } }
+    if (best) { GR.Audio.init(); GR.Audio.click(); selectLevel(best.i); }
+  });
 
   // ---------------- corrida ----------------
   function startRace(idx) {
@@ -350,6 +446,13 @@
 
   function updateHud(race) {
     GR.drawCarMini($('#miniCar'), race);
+    const ab = race.abil || {};
+    $('#jumpBtn').classList.toggle('show', !!ab.jump);
+    const tb = $('#turboBtn');
+    tb.classList.toggle('show', !!ab.thrust);
+    tb.classList.toggle('fly', !!ab.canFly);
+    $('#turboLbl').textContent = ab.canFly ? '✈ VOAR' : '🔥 TURBO';
+    if (ab.fuel) $('#fuelBar').style.width = Math.round(race.fuel / ab.fuel * 100) + '%';
     const integ = race.integrity;
     const bar = $('#integBar');
     bar.style.width = (integ * 100).toFixed(1) + '%';
@@ -383,6 +486,14 @@
       save.completed[lv.id] = true;
       if (state.levelIdx + 2 > save.unlocked) save.unlocked = Math.min(GR.LEVELS.length, state.levelIdx + 2);
     }
+    let estrelas = 0;
+    if (won) {
+      estrelas = 1;
+      if (race.coins >= race.level.coins.length * 0.6) estrelas++;
+      if (race.integrity >= 0.6) estrelas++;
+      save.stars = save.stars || {};
+      save.stars[lv.id] = Math.max(save.stars[lv.id] || 0, estrelas);
+    }
     const total = coinsRun + distBonus + reward;
     save.coins += total;
     save.best[lv.id] = Math.max(save.best[lv.id] || 0, won ? 1 : race.progress);
@@ -391,7 +502,7 @@
     const perdidas = race.blocks.filter(b => !b.alive || !b.attached).length + race.wheels.filter(w => !w.alive || !w.attached).length;
     const panel = $('#result .panel');
     panel.classList.toggle('win', won); panel.classList.toggle('lose', !won);
-    $('#resTitle').textContent = won ? '🏁 Chegou!' : '💥 Quebrou!';
+    $('#resTitle').textContent = won ? '🏁 Chegou! ' + '★'.repeat(estrelas) + '☆'.repeat(3 - estrelas) : '💥 Quebrou!';
     $('#resReason').textContent = won ? (firstTime ? 'Primeira vitória nesta pista! A gambiarra venceu!' : 'Mais uma vez, a gambiarra venceu!') : race.reason;
     const rows = [
       ['Distância', Math.round(race.maxX) + ' m (' + Math.round(race.progress * 100) + '%)'],
@@ -399,10 +510,12 @@
       ['Bônus de distância', '+' + fmt(distBonus)]
     ];
     if (won) rows.push([firstTime ? 'Prêmio da pista' : 'Prêmio (repetição)', '+' + fmt(reward)]);
+    if (won) rows.push(['Estrelas', (estrelas >= 1 ? '★ chegou ' : '') + (race.coins >= race.level.coins.length * 0.6 ? '★ moedas ' : '☆ moedas ') + (race.integrity >= 0.6 ? '★ inteiro' : '☆ inteiro'), 'small']);
     rows.push(['Estado do carro', Math.round(race.integrity * 100) + '% inteiro · ' + perdidas + ' peça(s) perdida(s)', 'small']);
     $('#resRows').innerHTML = rows.map(r => `<div class="res-row ${r[2] || ''}"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('') +
       `<div class="res-row total"><span>Total ganho</span><span>+${fmt(total)}</span></div>`;
     $('#resNext').style.display = won && state.levelIdx + 1 < GR.LEVELS.length ? '' : 'none';
+    state.mapSel = Math.min(GR.LEVELS.length - 1, won ? state.levelIdx + 1 : state.levelIdx);
     $('#result').classList.add('active');
     if (won) GR.Audio.win(); else GR.Audio.lose();
   }
@@ -427,7 +540,7 @@
   }
 
   // ---------------- controles ----------------
-  const input = { gas: false, brake: false, keyGas: false, keyBrake: false };
+  const input = { gas: false, brake: false, keyGas: false, keyBrake: false, jump: false, turbo: false, keyJump: false, keyTurbo: false };
   function bindPedal(el, key) {
     const pointers = new Set();
     const update = () => { input[key] = pointers.size > 0; el.classList.toggle('down', input[key]); };
@@ -438,16 +551,22 @@
   }
   bindPedal($('#gasPedal'), 'gas');
   bindPedal($('#brakePedal'), 'brake');
+  bindPedal($('#jumpBtn'), 'jump');
+  bindPedal($('#turboBtn'), 'turbo');
   window.addEventListener('keydown', e => {
     if (e.repeat) return;
     if (['ArrowRight', 'KeyD', 'ArrowUp', 'KeyW'].includes(e.code)) input.keyGas = true;
     if (['ArrowLeft', 'KeyA', 'ArrowDown', 'KeyS'].includes(e.code)) input.keyBrake = true;
+    if (e.code === 'Space') input.keyJump = true;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyT') input.keyTurbo = true;
     if (e.code === 'Escape' || e.code === 'KeyP') { if (state.screen === 'hud') pause(!state.paused); }
     GR.Audio.init();
   });
   window.addEventListener('keyup', e => {
     if (['ArrowRight', 'KeyD', 'ArrowUp', 'KeyW'].includes(e.code)) input.keyGas = false;
     if (['ArrowLeft', 'KeyA', 'ArrowDown', 'KeyS'].includes(e.code)) input.keyBrake = false;
+    if (e.code === 'Space') input.keyJump = false;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyT') input.keyTurbo = false;
   });
   window.addEventListener('resize', () => { renderer.resize(); });
   document.addEventListener('visibilitychange', () => {
@@ -479,10 +598,11 @@
       GR.drawCarGrid($('#menuCar'), save.car, { pad: 10, spin: -t * 6 });
     }
     if (state.screen === 'garage') GR.drawCarGrid(editor, save.car, { grid: true, com: true, hover: state.hover });
+    if (state.screen === 'levels') drawMap(t);
     const race = state.race;
     if (state.screen !== 'hud' || !race) return;
     if (state.paused) dt = 0;
-    race.setInput(input.gas || input.keyGas, input.brake || input.keyBrake);
+    race.setInput(input.gas || input.keyGas, input.brake || input.keyBrake, input.jump || input.keyJump, input.turbo || input.keyTurbo);
     acc += dt;
     let steps = 0;
     while (acc >= DT && steps < 5) {
@@ -494,6 +614,9 @@
           if (e.type === 'hit') { if (e.part === 'vidro') GR.Audio.glass(); else GR.Audio.crash(Math.min(1, e.dmg / 40)); if (navigator.vibrate) navigator.vibrate(Math.min(80, 10 + e.dmg * 2)); }
           else if (e.type === 'broken') { if (e.part === 'vidro') GR.Audio.glass(); else GR.Audio.smash(e.part === 'estrutura' ? 'caixa' : 'tambor'); }
           else if (e.type === 'smash') GR.Audio.smash(e.obstacle);
+          else if (e.type === 'explode') { GR.Audio.boom(); if (navigator.vibrate) navigator.vibrate(150); }
+          else if (e.type === 'bounce') GR.Audio.boing();
+          else if (e.type === 'jump') GR.Audio.boing(true);
           else if (e.type === 'coin') GR.Audio.coin();
         }
       }

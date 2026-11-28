@@ -112,7 +112,7 @@
       const th = race.level.def.theme;
       for (const e of events) {
         if (e.type === 'hit') {
-          const col = { estrutura: '#ff7a4a', motor: '#ffb020', rodas: '#cccccc', vidro: '#9fe3ff', piloto: '#ff4a4a' }[e.part] || '#fff';
+          const col = { estrutura: '#ff7a4a', motor: '#ffb020', rodas: '#cccccc', vidro: '#9fe3ff', piloto: '#ff4a4a', acessorios: '#c9d1d9' }[e.part] || '#fff';
           this.popup(e.x, e.y + 0.6, '-' + e.dmg + ' ' + e.label, col);
           this.emit(e.x, e.y, Math.min(16, 4 + e.dmg), { color: ['#ffd35a', '#fff3b0', '#ff9a1a'], speed: 6, life: 0.35, g: -12 });
           if (e.part === 'vidro') this.emit(e.x, e.y, 8, { color: ['#bfefff', '#ffffff'], speed: 3, life: 0.7 });
@@ -133,6 +133,19 @@
           this.emit(e.x, e.y, 8, { color: 'rgba(200,190,170,0.6)', speed: 1.5, life: 1.0, size: 3, g: 1, grow: 3 });
           this.popup(e.x, e.y + 1, 'QUEBROU!', '#ffffff');
           this.shake = Math.min(0.6, this.shake + 0.25);
+        } else if (e.type === 'explode') {
+          this.emit(e.x, e.y, 40, { color: ['#ffd200', '#ff8a00', '#ff3b00', '#ffffff'], speed: e.radius * 3, life: 0.5, size: 2, g: -2 });
+          this.emit(e.x, e.y, 18, { color: ['rgba(60,50,45,0.8)', 'rgba(110,100,90,0.7)'], speed: e.radius, life: 1.6, size: 4, g: 1.5, grow: 4 });
+          this.emit(e.x, e.y, 14, { color: ['#3a2a20', '#5a4a3a'], speed: e.radius * 2.2, life: 1.2, size: 2 });
+          this.rings = (this.rings || []).concat([{ x: e.x, y: e.y, r: 0, max: e.radius, life: 0.35 }]);
+          this.popup(e.x, e.y + 1.5, 'BUUM!', '#ffd200');
+          this.shake = 0.9;
+        } else if (e.type === 'bounce') {
+          this.emit(e.x, e.y + 0.3, 10, { color: ['#ffffff', '#e74c3c'], speed: 3, life: 0.4, angle: Math.PI / 2, spread: 1.6 });
+          this.popup(e.x, e.y + 1.2, 'BOING!', '#ffffff');
+        } else if (e.type === 'jump') {
+          const p = race.chassis.getPosition();
+          this.emit(p.x, p.y - 0.6, 10, { color: P.shade(th.ground, 0.35), speed: 2.5, life: 0.5, size: 2, angle: -Math.PI / 2, spread: 2.2, g: -4 });
         } else if (e.type === 'crack') {
           this.emit(e.x, e.y, 5, { color: '#cccccc', speed: 3, life: 0.4 });
         } else if (e.type === 'coin') {
@@ -176,6 +189,8 @@
       const ox = -Math.round(this.camX * PPM), oy = Math.round(this.camY * PPM);
       if (pat.setTransform && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix().translate(ox % 16, oy % 16));
       const top = th.top, topHi = P.shade(th.top, 0.3), topLo = P.shade(th.top, -0.25);
+      const vx0 = this.camX - W / 2 / PPM, vx1 = this.camX + W / 2 / PPM;
+      const zs = race.zones.filter(z => !z.dead && z.x1 > vx0 && z.x0 < vx1 && (z.type === 'lama' || z.type === 'oleo' || z.type === 'areia'));
       for (let x = 0; x < W; x++) {
         const wx = this.camX + (x - W / 2) / PPM;
         const y = this.sy(lv.heightAt(wx));
@@ -188,6 +203,16 @@
         ctx.fillStyle = top; ctx.fillRect(x, y, 1, 2);
         ctx.fillStyle = topHi; ctx.fillRect(x, y, 1, 1);
         if ((Math.round(wx * PPM) * 7) % 13 === 0) { ctx.fillStyle = top; ctx.fillRect(x, y - 1, 1, 1); }
+        for (const z of zs) {
+          if (wx < z.x0 || wx > z.x1) continue;
+          const wxp = Math.round(wx * PPM);
+          for (let dy = -1; dy <= 3; dy++) { const c = P.zonePixel(z.type, wxp, dy, race.t); if (c) { ctx.fillStyle = c; ctx.fillRect(x, y + dy, 1, 1); } }
+        }
+      }
+      // zonas com objetos: pregos, arame, mina, trampolim
+      for (const z of race.zones) {
+        if (z.x1 < vx0 - 1 || z.x0 > vx1 + 1) continue;
+        this._zoneObj(z, race, lv);
       }
 
       // largada e chegada
@@ -216,6 +241,16 @@
 
       // carro
       this._car(race);
+
+      // anéis de explosão
+      if (this.rings) for (let i = this.rings.length - 1; i >= 0; i--) {
+        const r = this.rings[i];
+        r.life -= dt; r.r += r.max * dt / 0.35;
+        if (r.life <= 0) { this.rings.splice(i, 1); continue; }
+        const R = Math.round(r.r * PPM), cx = this.sx(r.x), cy = this.sy(r.y);
+        ctx.fillStyle = r.life > 0.2 ? '#fff6c8' : '#ff8a00';
+        for (let a = 0; a < 64; a++) { const an = a / 64 * Math.PI * 2; ctx.fillRect(Math.round(cx + Math.cos(an) * R), Math.round(cy + Math.sin(an) * R), 2, 2); }
+      }
 
       // partículas (quadradinhos)
       for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -260,6 +295,15 @@
       const p = ch.getPosition(), ang = ch.getAngle();
       ctx.save(); ctx.translate(this.sx(p.x), this.sy(p.y)); ctx.rotate(-ang);
       drawBlocks(ctx, race.blocks, d, true);
+      // fogo do foguete / rojão
+      if (race.turboOn) for (const b of race.blocks) {
+        if (!b.alive || !b.attached || b.cat !== 'acessorios' || !b.part.thrust) continue;
+        const fx = Math.round(b.x * PPM) - 6, fy = Math.round(-b.y * PPM);
+        const len = 6 + Math.floor(Math.random() * 7);
+        ctx.fillStyle = '#ff3b00'; ctx.fillRect(fx - len - 2, fy - 2, len + 2, 4);
+        ctx.fillStyle = '#ffd200'; ctx.fillRect(fx - len, fy - 1, len, 2);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(fx - 3, fy - 1, 3, 2);
+      }
       // fogo da turbina
       if (gas) for (const e of race.engines) {
         if (e.part.id !== 'jato') continue;
@@ -309,11 +353,49 @@
         case 'pedra': { const s = P.rockSprite(o, theme, stage); ctx.drawImage(s.cv, Math.round(s.x0 * PPM) - 1, Math.round(-s.y1 * PPM) - 1); break; }
         case 'barreira': { const s = P.barrierSprite(o, stage); ctx.drawImage(s.cv, Math.round(s.x0 * PPM) - 1, Math.round(-s.y1 * PPM) - 1); break; }
         case 'rampa': { const s = P.rampSprite(o); ctx.drawImage(s.cv, Math.round(s.x0 * PPM) - 1, Math.round(-s.y1 * PPM) - 1); break; }
-        case 'pregos': { const img = P.nailsSprite(o.len); ctx.drawImage(img, -img.width / 2, -6); break; }
-        case 'caixa': case 'pneu': case 'tambor': { const img = P.boxSprite(kind, d.w, d.h, stage); ctx.drawImage(img, -img.width / 2, -img.height / 2); break; }
+        case 'cerca': { const img = P.boxSprite('cerca', 0.12, o.h, stage); ctx.drawImage(img, -img.width / 2, -img.height); break; }
+        case 'caixa': case 'pneu': case 'tambor': case 'tijolo': case 'barril': case 'botijao': {
+          const img = P.boxSprite(kind, d.w, d.h, kind === 'barril' || kind === 'botijao' ? 0 : stage);
+          ctx.drawImage(img, -img.width / 2, -img.height / 2); break;
+        }
         case 'tora': { const img = P.logSprite(o.r, stage); ctx.drawImage(img, -img.width / 2, -img.height / 2); break; }
       }
       ctx.restore();
+    }
+
+    _zoneObj(z, race, lv) {
+      const ctx = this.ctx;
+      const cx = (z.x0 + z.x1) / 2, gy = lv.heightAt(cx);
+      const X = this.sx(cx), Y = this.sy(gy);
+      switch (z.type) {
+        case 'pregos': { const img = P.nailsSprite(z.x1 - z.x0); ctx.drawImage(img, this.sx(z.x0), Y - 6); break; }
+        case 'arame': {
+          const x0 = this.sx(z.x0), x1 = this.sx(z.x1), h = Math.round(z.o.h * PPM);
+          for (let x = x0; x <= x1; x += 14) { const yy = this.sy(lv.heightAt(z.x0 + (x - x0) / PPM)); ctx.fillStyle = '#1c1712'; ctx.fillRect(x - 1, yy - h, 3, h); ctx.fillStyle = '#6b4423'; ctx.fillRect(x, yy - h + 1, 1, h - 1); }
+          for (const fy of [0.35, 0.7]) for (let x = x0; x <= x1; x++) {
+            const yy = this.sy(lv.heightAt(z.x0 + (x - x0) / PPM)) - Math.round(h * fy) + ((x >> 1) % 2);
+            ctx.fillStyle = '#9aa3ab'; ctx.fillRect(x, yy, 1, 1);
+            if (x % 5 === 0) { ctx.fillStyle = '#d9dee2'; ctx.fillRect(x, yy - 1, 1, 3); }
+          }
+          break;
+        }
+        case 'mina':
+          if (z.dead) { ctx.fillStyle = '#1a1410'; ctx.fillRect(X - 6, Y, 12, 2); ctx.fillRect(X - 4, Y + 2, 8, 1); break; }
+          ctx.fillStyle = '#1c1712'; ctx.fillRect(X - 4, Y - 2, 8, 3); ctx.fillRect(X - 3, Y - 3, 6, 1);
+          ctx.fillStyle = '#4a5a3a'; ctx.fillRect(X - 3, Y - 2, 6, 2);
+          if (Math.floor(race.t * 3) % 2) { ctx.fillStyle = '#ff3030'; ctx.fillRect(X, Y - 3, 1, 1); }
+          break;
+        case 'mola': {
+          const w = Math.round((z.x1 - z.x0) * PPM), x0 = X - (w >> 1);
+          const comp = z.cd > 0.75 ? 2 : 0;
+          ctx.fillStyle = '#1c1712'; ctx.fillRect(x0, Y - 3, w, 3);
+          ctx.fillStyle = '#5a5f66'; ctx.fillRect(x0 + 1, Y - 2, w - 2, 1);
+          for (let i = 0; i < 3; i++) { ctx.fillStyle = i % 2 ? '#c9d1d9' : '#8a95a0'; ctx.fillRect(x0 + 4, Y - 5 - i * 2 + comp, w - 8, 1); }
+          ctx.fillStyle = '#1c1712'; ctx.fillRect(x0 - 1, Y - 11 + comp, w + 2, 3);
+          ctx.fillStyle = '#e74c3c'; ctx.fillRect(x0, Y - 10 + comp, w, 1);
+          break;
+        }
+      }
     }
 
     _gate(x, y, finish) {
