@@ -33,7 +33,10 @@ class MainActivity : ComponentActivity() {
 
         // Serve os arquivos de assets/ por https://appassets.androidplatform.net/assets/...
         // para que localStorage (progresso salvo) funcione normalmente.
+        // O jogo pode vir de um pacote baixado (atualização leve) ou do próprio APK.
+        WebBundle.init(this)
         val assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/www/", WebBundle.PathHandler(this))
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
 
@@ -54,7 +57,7 @@ class MainActivity : ComponentActivity() {
         }
         webView.addJavascriptInterface(object {
             @JavascriptInterface
-            fun getVersion(): String = BuildConfig.VERSION_NAME
+            fun getVersion(): String = WebBundle.versionName()
 
             @JavascriptInterface
             fun checkUpdate() { Updater.check(this@MainActivity, true) }
@@ -76,6 +79,13 @@ class MainActivity : ComponentActivity() {
             }
         })
 
+    }
+
+    /** Recarrega o jogo usando o pacote novo (o progresso salvo fica no mesmo lugar). */
+    fun reloadGame() {
+        WebBundle.init(this)
+        webView.clearCache(true)
+        webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
     }
 
     private fun hideSystemBars() {

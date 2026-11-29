@@ -59,21 +59,43 @@ object Updater {
             try {
                 val json = fetchVersion()
                 val code = json.getInt("versionCode")
-                if (code <= BuildConfig.VERSION_CODE) {
-                    if (manual) activity.runOnUiThread {
-                        Toast.makeText(activity, "Você já tem a versão mais nova (${BuildConfig.VERSION_NAME}).", Toast.LENGTH_LONG).show()
+                val name = json.optString("versionName", code.toString())
+                val notes = json.optString("notes", "")
+                val pend = WebBundle.pendingVersion(activity)
+                if (code <= WebBundle.versionCode() || code <= pend) {
+                    activity.runOnUiThread {
+                        if (pend > WebBundle.versionCode()) offerReload(activity, "1.0.$pend", notes)
+                        else if (manual) Toast.makeText(activity, "Você já tem a versão mais nova (${WebBundle.versionName()}).", Toast.LENGTH_LONG).show()
                     }
                     return@thread
                 }
-                val name = json.optString("versionName", code.toString())
+                // a parte Android não mudou: baixa só o jogo (sem reinstalar)
+                val webUrl = json.optString("webUrl", "")
+                val nativeHash = json.optString("nativeHash", "")
+                if (webUrl.isNotEmpty() && nativeHash.isNotEmpty() && nativeHash == BuildConfig.NATIVE_HASH) {
+                    try {
+                        val dir = File(activity.cacheDir, "updates").apply { mkdirs() }
+                        val zip = File(dir, "www.zip")
+                        val conn = open(webUrl)
+                        try {
+                            if (conn.responseCode != 200) throw IllegalStateException("HTTP ${conn.responseCode}")
+                            conn.inputStream.use { input -> zip.outputStream().use { input.copyTo(it) } }
+                        } finally { conn.disconnect() }
+                        WebBundle.install(activity, zip, code, json.optString("webSha256", ""))
+                        zip.delete()
+                        activity.runOnUiThread { offerReload(activity, name, notes) }
+                        return@thread
+                    } catch (_: Exception) {
+                        // se o pacote leve falhar, cai para o APK completo
+                    }
+                }
                 val apkUrl = json.getString("apkUrl")
-                val notes = json.optString("notes", "")
                 activity.runOnUiThread {
                     if (activity.isFinishing) return@runOnUiThread
                     offered = true
                     AlertDialog.Builder(activity)
                         .setTitle("Nova versão disponível")
-                        .setMessage("Você tem a ${BuildConfig.VERSION_NAME}. Nova: $name\n\n$notes")
+                        .setMessage("Você tem a ${WebBundle.versionName()}. Nova: $name\n\nEsta versão mexe na parte Android do app, então precisa instalar o APK.\n\n$notes")
                         .setPositiveButton("Atualizar") { _, _ -> download(activity, apkUrl) }
                         .setNegativeButton("Depois", null)
                         .show()
@@ -86,6 +108,18 @@ object Updater {
                 checking = false
             }
         }
+    }
+
+    /** Pacote leve já baixado: pergunta se aplica agora (recarrega o jogo) ou na próxima vez. */
+    private fun offerReload(activity: Activity, name: String, notes: String) {
+        if (activity.isFinishing || offered) return
+        offered = true
+        AlertDialog.Builder(activity)
+            .setTitle("Jogo atualizado!")
+            .setMessage("A versão $name já foi baixada, sem precisar reinstalar.\n\n$notes")
+            .setPositiveButton("Aplicar agora") { _, _ -> (activity as? MainActivity)?.reloadGame() }
+            .setNegativeButton("Na próxima vez", null)
+            .show()
     }
 
     private fun download(activity: Activity, apkUrl: String) {

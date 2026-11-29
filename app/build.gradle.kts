@@ -5,6 +5,8 @@ plugins {
 
 // O GitHub Actions passa o número do build (-PversionCode=N) para cada versão nova.
 val buildNumber = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
+// "Impressão digital" da parte Android: se não mudar, o app só baixa o pacote do jogo (sem reinstalar).
+val nativeHash = (project.findProperty("nativeHash") as String?) ?: "dev"
 
 android {
     namespace = "com.gambiarra.racing"
@@ -16,6 +18,7 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
+        buildConfigField("String", "NATIVE_HASH", "\"$nativeHash\"")
     }
 
     // Assinatura fixa: todas as versões têm a mesma chave, então o app atualiza por cima.
