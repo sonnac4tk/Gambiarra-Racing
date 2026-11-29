@@ -252,3 +252,5 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
   .shop-mode .garage-left { width: 100%; }
 }
 .tab .tcount { display: block; font-size: 10px; opacity: 0.8; }
+.map-title { flex: 1; text-align: center; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.map-title small { display: block; font-size: 10px; opacity: 0.75; }

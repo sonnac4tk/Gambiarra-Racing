@@ -41,6 +41,7 @@
       case 'tijolos': return 9;
       case 'barril': return 5;
       case 'botijao': return 4;
+      case 'canhao': return 30;
       default: return Infinity;
     }
   }
@@ -60,7 +61,8 @@
       this.level = GR.makeLevel(levelDef);
       this.car = car;
       this.stats = GR.computeStats(car);
-      this.world = new pl.World({ gravity: Vec2(0, TUNE.gravity) });
+      this.grav = levelDef.gravity || TUNE.gravity;
+      this.world = new pl.World({ gravity: Vec2(0, this.grav) });
       this.t = 0;
       this.input = { gas: false, brake: false, jump: false, turbo: false };
       this.jumpCd = 0; this.turboOn = false; this.flying = false;
@@ -80,6 +82,7 @@
       this.airObs = [];       // balões, urubus, drones
       this.wires = [];        // fios de alta tensão
       this.zapT = 0;          // tempo restante do choque (sem turbo/voo)
+      this.cannons = [];      // canhões de rojão
       this._airHits = [];
       this._buildGround();
       this._buildObstacles();
@@ -97,6 +100,18 @@
       const p0 = lv.pts[0], pn = lv.pts[lv.pts.length - 1];
       ground.createFixture(pl.Edge(Vec2(p0.x, p0.y), Vec2(p0.x, p0.y + 40)), { userData: { kind: 'ground' } });
       ground.createFixture(pl.Edge(Vec2(pn.x, pn.y), Vec2(pn.x, pn.y + 40)), { userData: { kind: 'ground' } });
+      // túneis: teto de pedra e as paredes da montanha
+      for (const tn of lv.tunnels || []) {
+        const v = [Vec2(tn.x0, tn.top)].concat(tn.pts.map(p => Vec2(p.x, p.y)));
+        const lp = tn.pts[tn.pts.length - 1];
+        v.push(Vec2(lp.x, tn.top));
+        ground.createFixture(pl.Chain(v, false), { friction: 0.6, userData: { kind: 'ground', type: 'teto' } });
+      }
+      // a muralha da última fase
+      if (lv.wall) {
+        const W = lv.wall, gy = Math.min(lv.heightAt(W.x - W.w / 2), lv.heightAt(W.x + W.w / 2)) - 1;
+        ground.createFixture(pl.Box(W.w / 2, W.h / 2, Vec2(W.x, gy + W.h / 2), 0), { friction: 0.5, userData: { kind: 'ground', type: 'muralha' } });
+      }
       this.ground = ground;
     }
 
@@ -203,6 +218,14 @@
             }
             break;
           }
+          case 'canhao': {
+            const b = w.createBody({ type: 'static', position: Vec2(o.x, gy - 0.05) });
+            const cud = Object.assign({}, ud, { aim: Math.PI * 0.75 });
+            b.createFixture(pl.Box(0.5, 0.4, Vec2(0, 0.4), 0), { friction: 0.7, userData: cud });
+            this.staticObs.push({ body: b, o });
+            this.cannons.push({ body: b, o, ud: cud, cd: 1 });
+            break;
+          }
           case 'botijao': {
             const b = w.createBody({ type: 'dynamic', position: Vec2(o.x, gy + 0.36) });
             b.createFixture(pl.Box(0.22, 0.34), { density: 0.9, friction: 0.7, userData: Object.assign({}, ud, { explosive: true }) });
@@ -263,7 +286,39 @@
           if (b.getPosition().x < cp.x - 45) { a.dead = true; this.world.destroyBody(b); }
         } else if (a.type === 'drone') {
           b.setLinearVelocity(Vec2(Math.cos(t * 0.7 + o.ph) * 0.6, o.range * 0.5 * o.speed * Math.cos(t * o.speed + o.ph)));
+        } else if (a.type === 'missil') {
+          a.life -= dt;
+          const q = b.getPosition(), c = this.level.ceilAt(q.x);
+          if (a.life <= 0 || q.y < this.level.heightAt(q.x) + 0.1 || (c !== null && q.y > c)) this._airHits.push({ a, blk: null });
         }
+        if (a.type === 'urubu' && !a.dead) { const q = b.getPosition(), c = this.level.ceilAt(q.x); if (c !== null && q.y > c - 0.3) { a.dead = true; this.world.destroyBody(b); } }
+      }
+      // canhões de rojão: atiram em quem está alto (pulando ou voando)
+      const alt = cp.y - this.level.heightAt(cp.x);
+      for (const cn of this.cannons) {
+        if (cn.ud.hp <= 0) continue;
+        cn.cd = Math.max(0, cn.cd - dt);
+        const bp = cn.body.getPosition(), mx = bp.x, my = bp.y + 1.0;
+        const dx = cp.x - mx, dy = cp.y - my, d = Math.hypot(dx, dy);
+        if (d > 3) cn.ud.aim = Math.atan2(dy, dx);
+        if (cn.cd > 0 || this.state !== 'running' || alt < 2.6 || d > cn.o.range || d < 3) continue;
+        const cv = ch.getLinearVelocity(), lead = (d / cn.o.speed) * 0.6;
+        const tx = cp.x + cv.x * lead - mx, ty = cp.y + cv.y * lead - my, n = Math.hypot(tx, ty) || 1;
+        const b = this.world.createBody({ type: 'kinematic', position: Vec2(mx + tx / n * 0.7, my + ty / n * 0.7) });
+        b.setLinearVelocity(Vec2(tx / n * cn.o.speed, ty / n * cn.o.speed));
+        const a = { body: b, type: 'missil', o: cn.o, life: 4, dead: false, ang: Math.atan2(ty, tx) };
+        b.createFixture(pl.Circle(0.22), { isSensor: true, userData: { kind: 'air', type: 'missil', ref: a } });
+        this.airObs.push(a);
+        cn.ud.aim = a.ang;
+        cn.cd = cn.o.reload;
+        this.events.push({ type: 'fire', x: mx, y: my });
+      }
+      // rajadas de vento: empurram pra baixo e pra trás quem está no ar
+      this.windOn = false;
+      if (this.airT > 0.15) for (const wd of this.level.winds || []) {
+        if (cp.x < wd.x0 || cp.x > wd.x1) continue;
+        this.windOn = true;
+        ch.applyForceToCenter(Vec2(-wd.back * this.totalMass, this.grav * wd.down * this.totalMass), true);
       }
       this.airObs = this.airObs.filter(a => !a.dead);
       // fios: qualquer peça do carro que encostar leva choque
@@ -300,7 +355,7 @@
         const av = a.body.getLinearVelocity(), cv = ch.getLinearVelocity();
         this.world.destroyBody(a.body);
         if (a.type === 'balao') { this.events.push({ type: 'pop', x: px, y: py, cor: a.cor }); this.explode(px, py, a.o.power, a.o.radius); }
-        else if (a.type === 'drone') this.explode(px, py, a.o.power, a.o.radius);
+        else if (a.type === 'drone' || a.type === 'missil') this.explode(px, py, a.o.power, a.o.radius);
         else if (a.type === 'urubu') {
           const rel = Math.hypot(cv.x - av.x, cv.y - av.y);
           const m = speedMult(rel);
@@ -584,7 +639,7 @@
           this.flyT = (this.flyT || 0) + dt;
           // asas + foguete: sustenta o carro no ar e segura o bico levemente pra cima
           this.flying = true;
-          ch.applyForceToCenter(Vec2(0, -TUNE.gravity * M * Math.min(1.06, 0.5 + ab.lift * 0.2)), true);
+          ch.applyForceToCenter(Vec2(0, -this.grav * M * Math.min(1.06, 0.5 + ab.lift * 0.2)), true);
           const ang = Math.atan2(Math.sin(a), Math.cos(a));
           ch.applyTorque((0.12 - ang) * 8 * M - ch.getAngularVelocity() * 2 * M, true);
         }

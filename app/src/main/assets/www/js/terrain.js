@@ -93,13 +93,54 @@
     }
     function slopeAt(x) { return (heightAt(x + 0.6) - heightAt(x - 0.6)) / 1.2; }
 
+    // túneis: montanha alta demais para voar por cima, com teto de pedra
+    const X = def.extra || 0;
+    const tunnels = [];
+    for (let i = 0; i < (def.tunnels || 0); i++) {
+      const seg = (L - 120) / def.tunnels;
+      const len = 22 + rng() * 18 + X * 45;
+      const c = 70 + seg * i + seg * (0.3 + rng() * 0.4);
+      const x0 = Math.max(55, c - len / 2), x1 = Math.min(L - 35, c + len / 2);
+      if (x1 - x0 < 15) continue;
+      const pts2 = [];
+      for (let xx = x0; xx <= x1 + 0.001; xx += STEP) {
+        let m = -1e9; for (let k = -2.5; k <= 2.5; k += 0.5) m = Math.max(m, heightAt(xx + k));
+        pts2.push({ x: xx, y: m + 5.6 });
+      }
+      const top = Math.max(...pts2.map(p => p.y)) + 70;
+      tunnels.push({ x0, x1, pts: pts2, top });
+    }
+    const inTunnel = (xx, pad) => tunnels.some(tn => xx > tn.x0 - (pad || 0) && xx < tn.x1 + (pad || 0));
+    function ceilAt(xx) {
+      for (const tn of tunnels) {
+        if (xx < tn.x0 || xx > tn.x1) continue;
+        const i = Math.min(tn.pts.length - 2, Math.max(0, Math.floor((xx - tn.x0) / STEP)));
+        const a = tn.pts[i], b = tn.pts[i + 1];
+        return a.y + (b.y - a.y) * Math.max(0, Math.min(1, (xx - a.x) / (b.x - a.x)));
+      }
+      return null;
+    }
+    // rajadas de vento (só pegam quem está no ar)
+    const winds = [];
+    for (let i = 0; i < (def.winds || 0); i++) {
+      for (let tent = 0; tent < 6; tent++) {
+        const len = 14 + rng() * 16 + X * 14;
+        const x0 = 60 + rng() * (L - 120);
+        if (inTunnel(x0, len) || winds.some(w => x0 < w.x1 + 10 && x0 + len > w.x0 - 10)) continue;
+        winds.push({ x0, x1: x0 + len, down: 0.6 + 0.5 * rng() + 0.8 * X, back: 2 + 3 * X });
+        break;
+      }
+    }
+    // a última fase: uma muralha que ninguém passa
+    const wall = def.wall ? { x: Math.round(L * 0.82), w: 4, h: 600 } : null;
+
     // obstáculos (ficam maiores, mais fortes e mais frequentes conforme a fase)
     const T = def.diff || 0; // 0..1
     const obstacles = [];
     let x = 38 + rng() * 10;
     while (x < L - 22) {
       const type = pickWeighted(rng, def.types);
-      const o = { type, x, slope: slopeAt(x), hpMult: 1 + T * 1.6, t: T };
+      const o = { type, x, slope: slopeAt(x), hpMult: 1 + T * 1.6 + X * 1.5, t: T };
       switch (type) {
         case 'pedra': o.size = 0.45 + rng() * 0.35 + T * 0.5; o.seed = Math.floor(rng() * 1e6); break;
         case 'caixa': o.count = 1 + Math.floor(rng() * (1 + T * 3)); o.size = 0.8; break;
@@ -118,8 +159,12 @@
         case 'barril': o.count = 1 + (rng() < T ? 1 : 0); o.power = 9 + T * 5; o.radius = 3; break;
         case 'tijolos': o.cols = 2; o.rows = 3 + Math.floor(T * 4); break;
         case 'botijao': o.power = 15 + T * 6; o.radius = 4.5; break;
-        case 'mina': o.power = 12 + T * 6; o.radius = 3.5; break;
+        case 'mina': o.power = 12 + T * 6 + X * 4; o.radius = 3.5; break;
+        case 'canhao': o.reload = Math.max(1.1, 3 - 1.6 * X); o.speed = 11 + 7 * X; o.power = 7 + 5 * X; o.radius = 2.6; o.range = 26; break;
       }
+      // dentro de túnel nada de lançar o carro pro teto
+      if (inTunnel(x, 3) && ['rampa', 'mola', 'canhao'].indexOf(o.type) >= 0) { o.type = 'pedra'; o.size = 0.55; o.seed = 11; }
+      if (wall && Math.abs(x - wall.x) < 6) { x += 8; continue; }
       // obstáculos fixos em subidas muito íngremes ficam injustos: troca por pedra
       if (Math.abs(o.slope) > 0.7 && ['barreira', 'rampa', 'mola', 'tijolos', 'cerca'].indexOf(type) >= 0) { o.type = 'pedra'; o.size = 0.5; o.seed = 7; }
       obstacles.push(o);
@@ -133,6 +178,7 @@
     if (def.airTypes && Object.keys(def.airTypes).length) {
       let ax = 55 + rng() * 25;
       while (ax < L - 30) {
+        if (inTunnel(ax, 20)) { ax += 6; continue; }
         const type = pickWeighted(rng, def.airTypes);
         const o = { type, x: ax, t: T };
         switch (type) {
@@ -172,7 +218,7 @@
     }
 
     return {
-      def, pts, heightAt, slopeAt, obstacles, air, coins,
+      def, pts, heightAt, slopeAt, obstacles, air, coins, tunnels, ceilAt, winds, wall,
       startX: 0, finishX: L, endX,
       minY: Math.min(...pts.map(p => p.y)),
       maxY: Math.max(...pts.map(p => p.y))

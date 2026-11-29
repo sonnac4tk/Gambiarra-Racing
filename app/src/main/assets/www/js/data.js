@@ -278,49 +278,79 @@
     fio: { name: 'Fio de Alta Tensão', kind: 'aereo', air: true, desc: 'Choque elétrico: fere e desliga o turbo e o voo.', unlock: 21, w: 2 },
     urubu: { name: 'Bando de Urubus', kind: 'aereo', air: true, desc: 'Voam na sua direção. Quanto mais rápido, pior a batida.', unlock: 25, w: 2 },
     viga: { name: 'Viga Suspensa', kind: 'aereo', air: true, desc: 'Viga de aço pendurada no guindaste. Não quebra!', unlock: 31, w: 2 },
-    drone: { name: 'Drone Bomba', kind: 'aereo', air: true, desc: 'Sobe e desce no céu e explode no contato.', unlock: 38, w: 2 }
+    drone: { name: 'Drone Bomba', kind: 'aereo', air: true, desc: 'Sobe e desce no céu e explode no contato.', unlock: 38, w: 2 },
+    // contra quem voa
+    teto: { name: 'Túnel de Pedra', kind: 'aereo', feature: true, desc: 'Montanha alta demais pra voar por cima: tem que passar por dentro.', unlock: 60, w: 0 },
+    vento: { name: 'Rajada de Vento', kind: 'aereo', feature: true, desc: 'Empurra pra baixo e pra trás quem estiver no ar.', unlock: 80, w: 0 },
+    canhao: { name: 'Canhão de Rojão', kind: 'explode', desc: 'Atira rojões em quem pula alto ou voa. Dá pra quebrar batendo.', unlock: 120, w: 2 }
   };
 
-  // ---------- regiões do mapa (cada uma com seu cenário) ----------
+  // ---------- regiões do mapa (cada uma com seu cenário): 25 regiões x 20 fases = 500 ----------
   const REGIONS = [
     { scene: 'campo', name: 'Estradinha de Terra', theme: { sky1: '#7ec8f0', sky2: '#d8f1ff', hill: '#9fc98a', ground: '#8b5a2b', top: '#5fa83a', rock: '#8a8278' } },
     { scene: 'ferrovelho', name: 'Morro do Ferro-Velho', theme: { sky1: '#f6b26b', sky2: '#ffe5c2', hill: '#c9a074', ground: '#7a4b25', top: '#9c7a3c', rock: '#7d7369' } },
+    { scene: 'praia', name: 'Praia do Gambiarrão', theme: { sky1: '#5fc3f0', sky2: '#e6f7ff', hill: '#2f8fb8', ground: '#d9b26a', top: '#f0d58c', rock: '#a89880' } },
     { scene: 'pedreira', name: 'Pedreira Abandonada', theme: { sky1: '#9fb6c9', sky2: '#e3e9ee', hill: '#a5a5a0', ground: '#6b6660', top: '#8d8a80', rock: '#5e5a55' } },
+    { scene: 'canavial', name: 'Canavial do Interior', theme: { sky1: '#f2c46b', sky2: '#fff0c8', hill: '#8fae4a', ground: '#7a4a2a', top: '#a8c24a', rock: '#8a7a68' } },
     { scene: 'lixao', name: 'Lixão Radical', theme: { sky1: '#a3b86c', sky2: '#e9f0c9', hill: '#7f8c4a', ground: '#4f4a35', top: '#6f7a3a', rock: '#5a5648' } },
+    { scene: 'sertao', name: 'Sertão Rachado', theme: { sky1: '#f0a050', sky2: '#ffe0a8', hill: '#c98a4a', ground: '#a8643a', top: '#c8904a', rock: '#9a7a60' } },
+    { scene: 'favela', name: 'Morro da Gambiarra', theme: { sky1: '#6fb0e8', sky2: '#f2e6d8', hill: '#b07a5a', ground: '#7a4a30', top: '#9a6a40', rock: '#7a6a60' } },
     { scene: 'serra', name: 'Serra da Gambiarra', theme: { sky1: '#5d8fc9', sky2: '#cfe3f7', hill: '#4f7c5a', ground: '#4b3a2a', top: '#3f8a3c', rock: '#6d6a66' } },
+    { scene: 'pantanal', name: 'Pantanal Atolado', theme: { sky1: '#8ac0c8', sky2: '#e8f4e0', hill: '#4a7a4a', ground: '#4a3a24', top: '#5a8a3a', rock: '#6a6a58' } },
     { scene: 'desmanche', name: 'Trilha do Desmanche', theme: { sky1: '#c96b5d', sky2: '#f7d6cf', hill: '#8a5a4f', ground: '#5a3626', top: '#8a5a2a', rock: '#6b5650' } },
+    { scene: 'cidade', name: 'Centro da Cidade', theme: { sky1: '#8a9ab8', sky2: '#e0e4ec', hill: '#5a6278', ground: '#4a4a50', top: '#6a6a70', rock: '#7a7a80' } },
+    { scene: 'floresta', name: 'Floresta Amazônica', theme: { sky1: '#6ab08a', sky2: '#d8f0d0', hill: '#1f5a2a', ground: '#3a2a18', top: '#2a7a2a', rock: '#5a5a48' } },
+    { scene: 'neve', name: 'Serra Congelada', theme: { sky1: '#a8c8e8', sky2: '#f4f8ff', hill: '#d8e4f0', ground: '#6a7a8a', top: '#f4f8ff', rock: '#8a96a4' } },
+    { scene: 'cemiterio', name: 'Cemitério de Carros', theme: { sky1: '#1a1a30', sky2: '#4a4a6a', hill: '#2a2a3a', ground: '#2a2420', top: '#3a4a2a', rock: '#4a4a50' } },
+    { scene: 'canion', name: 'Cânion Vermelho', theme: { sky1: '#e88a4a', sky2: '#ffd8b0', hill: '#b4502a', ground: '#8a3a1a', top: '#c0602a', rock: '#9a4a2a' } },
     { scene: 'vulcao', name: 'Vulcão do Ferro-Velho', theme: { sky1: '#3b1f2b', sky2: '#a8452f', hill: '#4a2a2a', ground: '#2a1a16', top: '#7a2e12', rock: '#3d3533' } },
-    { scene: 'inferno', name: 'Inferno da Gambiarra', theme: { sky1: '#14121f', sky2: '#4a2a5e', hill: '#2c2140', ground: '#1c1626', top: '#5e2a7a', rock: '#3a3348' } }
+    { scene: 'usina', name: 'Usina Abandonada', theme: { sky1: '#7a8a6a', sky2: '#d8dcc0', hill: '#5a6050', ground: '#3a3a32', top: '#5a6a3a', rock: '#6a6a60' } },
+    { scene: 'geleira', name: 'Geleira do Fim do Mundo', theme: { sky1: '#4a6a9a', sky2: '#c8e0f8', hill: '#9ac8e8', ground: '#4a7aa8', top: '#d8f0ff', rock: '#7aa8c8' } },
+    { scene: 'tempestade', name: 'Tempestade Elétrica', theme: { sky1: '#1a2030', sky2: '#4a5468', hill: '#2a3040', ground: '#2a2a2a', top: '#3a4a3a', rock: '#4a4a4a' } },
+    { scene: 'lua', name: 'Lua de Lata', g: -4.5, theme: { sky1: '#05050c', sky2: '#14142a', hill: '#6a6a72', ground: '#8a8a90', top: '#b4b4ba', rock: '#5a5a62' } },
+    { scene: 'marte', name: 'Marte Enferrujado', g: -6.5, theme: { sky1: '#c87a4a', sky2: '#f0c8a0', hill: '#a04a2a', ground: '#7a2a14', top: '#b4502a', rock: '#8a3a20' } },
+    { scene: 'inferno', name: 'Inferno da Gambiarra', theme: { sky1: '#14121f', sky2: '#4a2a5e', hill: '#2c2140', ground: '#1c1626', top: '#5e2a7a', rock: '#3a3348' } },
+    { scene: 'abismo', name: 'Abismo Sem Fundo', theme: { sky1: '#000000', sky2: '#1a0a2a', hill: '#14081e', ground: '#120a18', top: '#3a1a5a', rock: '#2a1a3a' } },
+    { scene: 'fim', name: 'O Fim da Gambiarra', theme: { sky1: '#200000', sky2: '#6a0a0a', hill: '#3a0a0a', ground: '#1a0808', top: '#8a1a1a', rock: '#4a1a1a' } }
   ];
-  const REGION_SIZES = [7, 7, 7, 7, 7, 7, 8, 8]; // 58 fases
+  const PER_REGION = 20;
+  const TOTAL_LEVELS = REGIONS.length * PER_REGION; // 500
 
   // monta a definição de cada fase: tudo fica mais difícil conforme avança
+  //  t: dificuldade "clássica" (chega no máximo na fase 100)
+  //  x: dificuldade extra das fases 100 a 500 (mais obstáculos, túneis, vento, canhões)
   function makeLevelDef(n) {
-    const total = REGION_SIZES.reduce((a, b) => a + b, 0);
-    let ri = 0, acc = 0;
-    while (n > acc + REGION_SIZES[ri]) { acc += REGION_SIZES[ri]; ri++; }
-    const reg = REGIONS[ri], k = n - acc;
-    const t = (n - 1) / (total - 1);
+    const ri = Math.floor((n - 1) / PER_REGION), k = n - ri * PER_REGION;
+    const reg = REGIONS[ri];
+    const t = Math.min(1, (n - 1) / 99);
+    const x = Math.max(0, (n - 100) / (TOTAL_LEVELS - 100));
     const types = {};
     const airTypes = {};
     for (const id in OBSTACLES) {
       const ob = OBSTACLES[id];
-      if (ob.unlock > n) continue;
+      if (ob.unlock > n || ob.feature) continue;
       // obstáculo recém-liberado aparece mais nas fases seguintes
-      (ob.air ? airTypes : types)[id] = ob.w * (n - ob.unlock < 3 ? 2.5 : 1);
+      (ob.air ? airTypes : types)[id] = ob.w * (n - ob.unlock < 3 ? 2.5 : 1) * (id === 'canhao' ? 1 + x * 3 : 1);
     }
     const novos = Object.keys(OBSTACLES).filter(id => OBSTACLES[id].unlock === n);
+    const last = n === TOTAL_LEVELS;
     return {
-      id: n, region: ri, scene: reg.scene, regionName: reg.name, name: reg.name + ' ' + k, theme: reg.theme,
-      length: Math.round((260 + 900 * t + (n % 3) * 25) / 10) * 10,
-      amp: 1.4 + 9.2 * t, bumps: Math.round(6 + 26 * t), maxSlope: 0.42 + 0.85 * t,
-      every: Math.max(15, 44 - 28 * t), seed: 1000 + n * 37, diff: t,
-      types, novos, airTypes, airEvery: Math.max(20, 62 - 34 * t),
-      reward: Math.round((250 + 110 * n + 2500 * t * t) / 10) * 10
+      id: n, region: ri, scene: reg.scene, regionName: reg.name, theme: reg.theme,
+      name: last ? 'A Muralha Impossível' : reg.name + ' ' + k,
+      gravity: reg.g || -10,
+      length: Math.round((280 + 760 * t + 420 * x + (n % 5) * 30) / 10) * 10,
+      amp: 1.4 + 9.2 * t + 3 * x, bumps: Math.round(6 + 26 * t + 14 * x), maxSlope: 0.42 + 0.85 * t + 0.15 * x,
+      every: Math.max(9, 44 - 28 * t - 7 * x), seed: 1000 + n * 37, diff: t, extra: x,
+      types, novos, airTypes, airEvery: Math.max(8, 62 - 34 * t - 18 * x),
+      // túneis (não dá pra voar por cima) e rajadas de vento que derrubam quem está no ar
+      tunnels: n >= OBSTACLES.teto.unlock ? 1 + Math.floor(t * 1.5 + x * 4) : 0,
+      winds: n >= OBSTACLES.vento.unlock ? 1 + Math.floor(t + x * 5) : 0,
+      wall: last, // a última fase tem uma muralha que ninguém passa
+      reward: Math.round((250 + 110 * Math.min(n, 100) + 60 * Math.max(0, n - 100) + 2500 * t * t) / 10) * 10
     };
   }
   const LEVELS = [];
-  for (let n = 1; n <= REGION_SIZES.reduce((a, b) => a + b, 0); n++) LEVELS.push(makeLevelDef(n));
+  for (let n = 1; n <= TOTAL_LEVELS; n++) LEVELS.push(makeLevelDef(n));
 
   function getPart(cat, id) {
     const list = PARTS[cat];
@@ -463,6 +493,7 @@
   GR.CATEGORIES = CATEGORIES;
   GR.LEVELS = LEVELS;
   GR.REGIONS = REGIONS;
+  GR.PER_REGION = PER_REGION;
   GR.OBSTACLES = OBSTACLES;
   GR.CELL = CELL;
   GR.getPart = getPart;

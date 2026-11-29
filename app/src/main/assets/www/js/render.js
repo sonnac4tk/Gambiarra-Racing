@@ -145,6 +145,9 @@
           this.emit(e.x, e.y, 24, { color: ['#9fe3ff', '#ffffff', '#ffe066'], speed: 6, life: 0.35, g: 0 });
           this.popup(e.x, e.y + 1, 'CHOQUE! SEM TURBO', '#9fe3ff');
           this.shake = Math.min(0.7, this.shake + 0.35);
+        } else if (e.type === 'fire') {
+          this.emit(e.x, e.y, 10, { color: ['#ffd200', '#ffffff', 'rgba(120,120,120,0.7)'], speed: 3, life: 0.5, size: 2, g: 1 });
+          this.popup(e.x, e.y + 1, 'FOGO!', '#ff7a1a');
         } else if (e.type === 'pop') {
           this.emit(e.x, e.y, 12, { color: ['#e63946', '#f4d03f', '#3a86ff', '#2ecc71'][e.cor % 4], speed: 4, life: 0.6, size: 2 });
         } else if (e.type === 'feathers') {
@@ -205,6 +208,19 @@
       for (let x = 0; x < W; x++) {
         const wx = this.camX + (x - W / 2) / PPM;
         const y = this.sy(lv.heightAt(wx));
+        // túnel: rocha da montanha acima do teto
+        const ce = lv.tunnels && lv.tunnels.length ? lv.ceilAt(wx) : null;
+        if (ce !== null) {
+          const yc = this.sy(ce);
+          ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x, Math.max(0, yc), 1, Math.max(0, Math.min(H, y) - Math.max(0, yc)));
+          if (yc > 0) {
+            ctx.fillStyle = pat; ctx.fillRect(x, 0, 1, yc);
+            ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x, 0, 1, yc);
+            ctx.fillStyle = th.rock; ctx.fillRect(x, yc - 2, 1, 2);
+            ctx.fillStyle = '#1c1712'; ctx.fillRect(x, yc, 1, 1);
+            if ((Math.round(wx * PPM) * 5) % 17 === 0) { ctx.fillStyle = th.rock; ctx.fillRect(x, yc + 1, 1, 2 + (Math.round(wx * PPM) % 3)); }
+          }
+        }
         if (y >= H) continue;
         const y0 = Math.max(0, y);
         ctx.fillStyle = pat; ctx.fillRect(x, y0, 1, H - y0);
@@ -219,6 +235,54 @@
           const wxp = Math.round(wx * PPM);
           for (let dy = -1; dy <= 3; dy++) { const c = P.zonePixel(z.type, wxp, dy, race.t); if (c) { ctx.fillStyle = c; ctx.fillRect(x, y + dy, 1, 1); } }
         }
+      }
+      // paredes da montanha nas bocas dos túneis
+      for (const tn of lv.tunnels || []) {
+        for (const ex of [tn.x0, tn.x1]) {
+          const X = this.sx(ex);
+          if (X < -4 || X > W + 4) continue;
+          const yc = this.sy(lv.ceilAt(ex));
+          ctx.fillStyle = '#1c1712'; ctx.fillRect(X - 1, 0, 3, Math.max(0, yc));
+          ctx.fillStyle = th.rock; ctx.fillRect(X + (ex === tn.x0 ? -3 : 2), 0, 2, Math.max(0, yc));
+          if (ex === tn.x0) { // placa de túnel na entrada
+            const ps = this.sx(ex - 2.5), gy = this.sy(lv.heightAt(ex - 2.5));
+            ctx.fillStyle = '#1c1712'; ctx.fillRect(ps, gy - 22, 2, 22); ctx.fillRect(ps - 12, gy - 32, 26, 12);
+            ctx.fillStyle = '#ffd200'; ctx.fillRect(ps - 11, gy - 31, 24, 10);
+            GR.drawPixelText(ctx, 'TUNEL', ps + 1, gy - 29, '#1c1712', 1, 'center');
+          }
+        }
+      }
+      // muralha da última fase
+      if (lv.wall) {
+        const Wl = lv.wall, X0 = this.sx(Wl.x - Wl.w / 2), X1 = this.sx(Wl.x + Wl.w / 2);
+        if (X1 > 0 && X0 < W) {
+          const yb = this.sy(lv.heightAt(Wl.x));
+          ctx.fillStyle = '#1c1712'; ctx.fillRect(X0 - 1, 0, X1 - X0 + 2, yb);
+          for (let yy = yb - 1; yy > -6; yy -= 6) {
+            const off = (Math.floor((yb - yy) / 6) % 2) * 6;
+            for (let xx = X0 - 12 + off; xx < X1; xx += 12) {
+              const a = Math.max(X0, xx), b = Math.min(X1, xx + 11);
+              if (b > a) { ctx.fillStyle = '#7a7470'; ctx.fillRect(a, yy - 5, b - a, 5); ctx.fillStyle = '#948e88'; ctx.fillRect(a, yy - 5, b - a, 1); }
+            }
+          }
+          for (let yy = yb - 40; yy > -20; yy -= 60) { ctx.fillStyle = '#d62c1a'; ctx.fillRect(X0 + 4, yy, X1 - X0 - 8, 9); GR.drawPixelText(ctx, 'FIM', (X0 + X1) >> 1, yy + 2, '#ffffff', 1, 'center'); }
+        }
+      }
+      // rajadas de vento
+      for (const wd of lv.winds || []) {
+        const X0 = this.sx(wd.x0), X1 = this.sx(wd.x1);
+        if (X1 < 0 || X0 > W) continue;
+        const tt = race.t;
+        for (let k = 0; k < (X1 - X0) / 3; k++) {
+          const sx = X0 + ((k * 53) % Math.max(1, X1 - X0));
+          const ph = ((tt * 160 + k * 37) % (H + 20));
+          const xx = Math.round(sx - ph * 0.35), yy = Math.round(ph - 20);
+          if (xx < X0 || xx > X1) continue;
+          ctx.fillStyle = 'rgba(230,240,255,0.55)'; ctx.fillRect(xx, yy, 1, 6); ctx.fillRect(xx + 1, yy + 6, 1, 3);
+        }
+        const yt = this.sy(lv.heightAt(wd.x0));
+        ctx.fillStyle = '#1c1712'; ctx.fillRect(X0, yt - 18, 2, 18);
+        ctx.fillStyle = Math.floor(tt * 6) % 2 ? '#ff7a1a' : '#ffffff'; ctx.fillRect(X0 + 2, yt - 18, 8, 3); ctx.fillRect(X0 + 2, yt - 15, 6, 2);
       }
       // zonas com objetos: pregos, arame, mina, trampolim
       for (const z of race.zones) {
@@ -373,6 +437,23 @@
           ctx.drawImage(img, -img.width / 2, -img.height / 2); break;
         }
         case 'tora': { const img = P.logSprite(o.r, stage); ctx.drawImage(img, -img.width / 2, -img.height / 2); break; }
+        case 'canhao': {
+          const aim = ud ? ud.aim : 2.3;
+          // cano girando para mirar o carro
+          ctx.save(); ctx.translate(0, -Math.round(1.0 * PPM)); ctx.rotate(-aim);
+          ctx.fillStyle = '#1c1712'; ctx.fillRect(-2, -4, 20, 8);
+          ctx.fillStyle = stage ? '#4a4f56' : '#5a5f66'; ctx.fillRect(-1, -3, 18, 6);
+          ctx.fillStyle = '#8a95a0'; ctx.fillRect(-1, -3, 18, 1);
+          ctx.fillStyle = '#d62c1a'; ctx.fillRect(14, -3, 2, 6);
+          ctx.restore();
+          const w = Math.round(1 * PPM), h = Math.round(0.8 * PPM);
+          ctx.fillStyle = '#1c1712'; ctx.fillRect(-w / 2 - 1, -h - 1, w + 2, h + 1);
+          ctx.fillStyle = stage === 2 ? '#5a4a2a' : '#6b5a30'; ctx.fillRect(-w / 2, -h, w, h);
+          ctx.fillStyle = '#8a7a40'; ctx.fillRect(-w / 2, -h, w, 2);
+          ctx.fillStyle = '#ffd200'; for (let xx = -w / 2 + 1; xx < w / 2 - 2; xx += 6) ctx.fillRect(xx, -h + 6, 3, 3);
+          ctx.fillStyle = '#1c1712'; ctx.fillRect(-4, -h - 6, 8, 6); ctx.fillStyle = '#3a3a3a'; ctx.fillRect(-3, -h - 5, 6, 4);
+          break;
+        }
         case 'viga': {
           // corrente subindo até sair da tela + viga de aço com rebites
           const w = Math.round(o.len * PPM), h = 10;
@@ -459,6 +540,10 @@
           ctx.fillRect(X + 6, Y - 1, 4, 2);               // cauda
           ctx.fillStyle = '#3a3330'; ctx.fillRect(X - 4, Y - 1, 8, 1);
           ctx.fillStyle = '#ff3030'; ctx.fillRect(X - 8, Y - 3, 1, 1); // olho
+        } else if (a.type === 'missil') {
+          const ca = Math.cos(a.ang), sa = Math.sin(a.ang);
+          for (let i = 0; i < 9; i++) { ctx.fillStyle = i < 5 ? '#d62c1a' : '#c9d1d9'; ctx.fillRect(Math.round(X + ca * (i - 4)), Math.round(Y - sa * (i - 4)), 2, 2); }
+          for (let i = 0; i < 6; i++) { ctx.fillStyle = i < 2 ? '#ffffff' : i < 4 ? '#ffd200' : '#ff6a00'; ctx.fillRect(Math.round(X - ca * (6 + i) + (Math.random() - 0.5) * 2), Math.round(Y + sa * (6 + i) + (Math.random() - 0.5) * 2), 2, 2); }
         } else if (a.type === 'drone') {
           const w = 26, rot = Math.floor(t * 30) % 2;
           ctx.fillStyle = '#1c1712'; ctx.fillRect(X - w / 2, Y - 3, w, 6); ctx.fillRect(X - 5, Y - 5, 10, 10);

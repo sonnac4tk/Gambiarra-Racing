@@ -17,7 +17,7 @@ e tenta levá-lo da **LARGADA** até a **CHEGADA**, passando por subidas, descid
   freiam (lama, areia, óleo), quebram (caixa, cerca, pneus, tambor, pedra, barreira, muro de tijolos),
   explodem em cadeia (barril, botijão, mina), ferem (pregos, arame farpado) ou lançam (rampa, trampolim, tora rolando).
 - **Extras** (acessórios): **mola** = botão PULAR; **foguete** = TURBO; **foguete + asas** = VOAR por alguns segundos.
-- **58 fases** num **mapa com trilha** por 8 regiões em pixel art; cada fase vale até 3 estrelas
+- **500 fases** num **mapa com trilha** por 8 regiões em pixel art; cada fase vale até 3 estrelas
   (chegar, pegar 60% das moedas, chegar com o carro 60% inteiro).
 
 ## Controles
@@ -65,3 +65,9 @@ cd app/src/main/assets/www && python3 -m http.server 8000
 
 - A partir da fase 18 aparecem obstáculos no céu para quem pula ou voa: Balões de Gás (18), Fio de Alta Tensão (21), Bando de Urubus (25), Viga Suspensa (31) e Drone Bomba (38).
 - O dano de cada batida cresce com o quadrado da velocidade de impacto (0,5x parado, 1x a 29 km/h, até 4x).
+
+### 500 fases
+
+- 25 regiões com cenário próprio, 20 fases cada: Estradinha de Terra, Ferro-Velho, Praia, Pedreira, Canavial, Lixão, Sertão, Favela, Serra, Pantanal, Desmanche, Cidade, Floresta Amazônica, Neve, Cemitério de Carros, Cânion, Vulcão, Usina, Geleira, Tempestade, Lua (gravidade 45%), Marte (65%), Inferno, Abismo e O Fim da Gambiarra.
+- A dificuldade clássica chega ao máximo na fase 100; das fases 100 a 500 aumentam a quantidade de obstáculos, os túneis (fase 60+), as rajadas de vento (80+) e os canhões de rojão (120+).
+- A fase 500 tem uma muralha de 600 m de altura: impossível de vencer.

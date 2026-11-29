@@ -359,19 +359,20 @@
   // ---------------- mapa das fases ----------------
   const MAP_H = 216;
   let mapCache = null;     // desenho fixo do mapa
-  function mapLayout() {
+  // o mapa mostra uma região (20 fases) por vez
+  function mapLayout(region) {
     const nodes = [];
-    let x = 46, lastR = -1;
-    const gaps = [];
+    let x = 40;
     GR.LEVELS.forEach((lv, i) => {
-      if (lv.region !== lastR) { if (lastR >= 0) { x += 26; } gaps.push({ r: lv.region, x: x - 30 }); lastR = lv.region; }
-      const y = Math.round(MAP_H * 0.52 + Math.sin(i * 0.95) * 46 + Math.sin(i * 0.37) * 14);
+      if (lv.region !== region) return;
+      const k = nodes.length;
+      const y = Math.round(MAP_H * 0.5 + Math.sin(k * 0.95) * 46 + Math.sin(k * 0.37) * 14);
       nodes.push({ i, lv, x, y });
       x += 42;
     });
-    return { nodes, regions: gaps, W: x + 30 };
+    return { nodes, region, W: x + 10 };
   }
-  const MAP = mapLayout();
+  let MAP = mapLayout(0);
 
   function starsOf(id) { return (save.stars && save.stars[id]) || (save.completed[id] ? 1 : 0); }
 
@@ -379,25 +380,14 @@
     const W = MAP.W, H = MAP_H;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
-    // fundo: cenário de cada região
-    MAP.regions.forEach((rg, k) => {
-      const reg = GR.REGIONS[rg.r], next = MAP.regions[k + 1];
-      const x0 = Math.max(0, rg.x), x1 = next ? next.x : W;
-      const L = P.sceneLayers(reg.scene, reg.theme, H);
-      x.save(); x.beginPath(); x.rect(x0, 0, x1 - x0, H); x.clip();
-      x.drawImage(L.sky, x0, 0, x1 - x0, H);
-      for (let xx = x0 - (x0 % P.TW); xx < x1; xx += P.TW) { x.drawImage(L.far, xx, -40); x.drawImage(L.mid, xx, -30); }
-      const tile = P.groundTile(reg.scene, reg.theme);
-      for (let xx = x0; xx < x1; xx += 16) for (let yy = H - 34; yy < H; yy += 16) x.drawImage(tile, xx, yy);
-      x.fillStyle = reg.theme.top; x.fillRect(x0, H - 34, x1 - x0, 3);
-      x.restore();
-      // placa da região
-      if (k > 0) { x.fillStyle = '#1c1712'; x.fillRect(x0 - 1, 0, 3, H); }
-      const nome = reg.name;
-      const tw = nome.length * 4 + 6;
-      x.fillStyle = 'rgba(16,18,28,0.85)'; x.fillRect(x0 + 6, 8, tw, 11);
-      GR.drawPixelText(x, nome, x0 + 9, 11, '#ffcd38', 1, 'left');
-    });
+    // fundo: cenário da região
+    const reg = GR.REGIONS[MAP.region];
+    const L = P.sceneLayers(reg.scene, reg.theme, H);
+    x.drawImage(L.sky, 0, 0, W, H);
+    for (let xx = 0; xx < W; xx += P.TW) { x.drawImage(L.far, xx, -40); x.drawImage(L.mid, xx, -30); }
+    const tile = P.groundTile(reg.scene, reg.theme);
+    for (let xx = 0; xx < W; xx += 16) for (let yy = H - 34; yy < H; yy += 16) x.drawImage(tile, xx, yy);
+    x.fillStyle = reg.theme.top; x.fillRect(0, H - 34, W, 3);
     // estrada ligando as fases
     for (let i = 0; i < MAP.nodes.length - 1; i++) {
       const a = MAP.nodes[i], b = MAP.nodes[i + 1];
@@ -434,6 +424,7 @@
       x.fillRect(nd.x - r, yb - r + 2, r * 2, (r - 2) * 2); x.fillRect(nd.x - r + 2, yb - r, (r - 2) * 2, r * 2);
       x.fillStyle = 'rgba(255,255,255,0.3)'; x.fillRect(nd.x - r + 2, yb - r + 1, (r - 2) * 2, 2);
       if (sel) { x.fillStyle = '#ffcd38'; for (const [dx, dy] of [[-r - 3, -r - 3], [r, -r - 3], [-r - 3, r], [r, r]]) x.fillRect(nd.x + dx, yb + dy, 3, 3); }
+      if (id === GR.LEVELS.length) { x.fillStyle = '#d62c1a'; x.fillRect(nd.x - r, yb - r + 2, r * 2, (r - 2) * 2); x.fillRect(nd.x - r + 2, yb - r, (r - 2) * 2, r * 2); }
       GR.drawPixelText(x, locked ? '?' : String(id), nd.x, yb - 2, '#ffffff', 1, 'center');
       for (let k = 0; k < 3; k++) { x.fillStyle = k < st ? '#ffcd38' : 'rgba(0,0,0,0.45)'; x.fillRect(nd.x - 7 + k * 5, yb + r + 3, 3, 3); }
       if (cur) { // carrinho em cima da fase atual
@@ -451,7 +442,7 @@
     const novoTxt = novos.length && lv.id > 1 ? `<div class="lp-new">Novo: ${novos.map(o => '<b>' + o.name + '</b> — ' + o.desc).join(' · ')}</div>` : '';
     $('#lvPanel').innerHTML = `<div class="lp-stars">${stars}</div>
       <div class="lp-info"><div class="lp-name">Fase ${lv.id} · ${lv.name}</div>
-      <div class="lp-meta"><span>${lv.length} m</span><span>🏆 ${fmt(lv.reward)}</span><span>${Object.keys(lv.types).length} tipos de obstáculo</span></div>${novoTxt}</div>
+      <div class="lp-meta"><span>${lv.length} m</span><span>🏆 ${fmt(lv.reward)}</span><span>${Object.keys(lv.types).length + Object.keys(lv.airTypes || {}).length} tipos de obstáculo</span>${lv.gravity > -10 ? '<span>🌙 gravidade ' + Math.round(-lv.gravity * 10) + '%</span>' : ''}</div>${lv.wall ? '<div class="lp-new"><b>A última fase.</b> Dizem que ninguém nunca chegou do outro lado...</div>' : ''}${novoTxt}</div>
       <button class="btn primary big" id="lvGo" ${locked ? 'disabled' : ''}>${locked ? '🔒 BLOQUEADA' : '▶ CORRER'}</button>`;
     $('#lvGo').addEventListener('click', () => {
       GR.Audio.init();
@@ -461,19 +452,36 @@
     });
   }
 
-  function renderLevels() {
+  function renderLevels(keepRegion) {
     mapCache = null;
     let total = 0; for (const lv of GR.LEVELS) total += starsOf(lv.id);
     $('#starsTotal').textContent = '★ ' + total + ' / ' + GR.LEVELS.length * 3;
     const cur = Math.min(GR.LEVELS.length - 1, save.unlocked - 1);
-    selectLevel(state.mapSel !== undefined && GR.LEVELS[state.mapSel].id <= save.unlocked ? state.mapSel : cur);
+    if (!keepRegion) selectLevel(state.mapSel !== undefined && GR.LEVELS[state.mapSel].id <= save.unlocked ? state.mapSel : cur);
+    const region = GR.LEVELS[state.mapSel].region;
+    if (MAP.region !== region) MAP = mapLayout(region);
+    const reg = GR.REGIONS[region], first = region * GR.PER_REGION + 1;
+    $('#mapTitle').innerHTML = reg.name + '<small>Região ' + (region + 1) + ' de ' + GR.REGIONS.length + ' · fases ' + first + '–' + (first + GR.PER_REGION - 1) + '</small>';
+    $('#mapPrev').disabled = region === 0; $('#mapNext').disabled = region === GR.REGIONS.length - 1;
     requestAnimationFrame(() => {
       drawMap(0);
-      const nd = MAP.nodes[state.mapSel], wrap = $('#mapWrap');
+      const nd = MAP.nodes.find(n => n.i === state.mapSel) || MAP.nodes[0], wrap = $('#mapWrap');
       const sc = wrap.clientHeight / MAP_H;
       wrap.scrollLeft = Math.max(0, nd.x * sc - wrap.clientWidth / 2);
     });
   }
+
+  function goRegion(dir) {
+    const r = GR.LEVELS[state.mapSel].region + dir;
+    if (r < 0 || r >= GR.REGIONS.length) return;
+    GR.Audio.click();
+    // na região nova, seleciona a fase atual (se estiver nela) ou a primeira
+    const cur = Math.min(GR.LEVELS.length - 1, save.unlocked - 1);
+    selectLevel(GR.LEVELS[cur].region === r ? cur : r * GR.PER_REGION);
+    renderLevels(true);
+  }
+  $('#mapPrev').addEventListener('click', () => goRegion(-1));
+  $('#mapNext').addEventListener('click', () => goRegion(1));
 
   $('#mapCv').addEventListener('click', e => {
     const cv = $('#mapCv'), r = cv.getBoundingClientRect();
@@ -693,6 +701,7 @@
           else if (e.type === 'broken') { if (e.part === 'vidro') GR.Audio.glass(); else GR.Audio.smash(e.part === 'estrutura' ? 'caixa' : 'tambor'); }
           else if (e.type === 'smash') GR.Audio.smash(e.obstacle);
           else if (e.type === 'explode') { GR.Audio.boom(); if (navigator.vibrate) navigator.vibrate(150); }
+          else if (e.type === 'fire') GR.Audio.fire();
           else if (e.type === 'zap') { GR.Audio.zap(); if (navigator.vibrate) navigator.vibrate([40, 30, 40]); }
           else if (e.type === 'feathers') GR.Audio.crash(0.6);
           else if (e.type === 'bounce') GR.Audio.boing();

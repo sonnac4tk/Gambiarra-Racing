@@ -161,6 +161,7 @@
       this.play('quebra', 0.7, 0.85);
       if (!ok) this._noise(0.5, 700, 0.6);
     },
+    fire() { this._noise(0.35, 2500, 0.3); this._tone(400, 0.3, 'sawtooth', 0.05, 150); },
     boom() { const ok = this.play('pedra', 1, 0.5); this.play('quebra', 1, 0.55); this.play('batida_2', 0.9, 0.5); if (!ok) this._noise(0.9, 400, 0.9); },
     zap() { this._noise(0.4, 3000, 0.3); this._tone(90, 0.4, 'sawtooth', 0.12, 140); },
     boing(curto) { this._tone(curto ? 260 : 180, curto ? 0.18 : 0.3, 'square', 0.09, curto ? 520 : 720); },

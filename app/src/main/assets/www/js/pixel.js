@@ -591,16 +591,23 @@
         const c1 = mix(theme.sky1, theme.sky2, b / bands), c2 = mix(theme.sky1, theme.sky2, Math.min(1, (b + 1) / bands));
         sky.px(0, y, frac > 0.7 && (y % 2) ? c2 : c1);
       }
-      const night = scene === 'vulcao' || scene === 'inferno';
+      const night = ['vulcao', 'inferno', 'cemiterio', 'tempestade', 'lua', 'abismo', 'fim'].indexOf(scene) >= 0;
       // sol / lua / estrelas
       if (night) {
         for (let i = 0; i < 70; i++) far.px(Math.floor(R() * TW), Math.floor(R() * H * 0.5), i % 5 ? 'rgba(255,255,255,0.5)' : '#ffffff');
       }
-      const sunX = 380, sunY = Math.round(H * 0.16), sr = scene === 'inferno' ? 9 : 12;
-      for (let y = -sr; y <= sr; y++) for (let x = -sr; x <= sr; x++) if (x * x + y * y <= sr * sr) far.px(sunX + x, sunY + y, night ? (scene === 'inferno' ? '#d9c8ff' : '#ff9a5a') : '#fff6c8');
+      const sunX = 380, sunY = Math.round(H * 0.16), sr = scene === 'inferno' ? 9 : scene === 'lua' ? 14 : 12;
+      const sunCol = { inferno: '#d9c8ff', vulcao: '#ff9a5a', cemiterio: '#f0f0d8', tempestade: null, abismo: '#6a3a9a', fim: '#ff2020', lua: '#3a7ad8', marte: '#fff0d8' }[scene];
+      if (sunCol !== null) for (let y = -sr; y <= sr; y++) for (let x = -sr; x <= sr; x++) if (x * x + y * y <= sr * sr) {
+        let c = sunCol || '#fff6c8';
+        if (scene === 'lua' && ((x * 3 + y * 5) % 7 === 0 || (x > 2 && y < 0 && x * x + y * y < 40))) c = '#3a9a4a'; // a Terra vista da Lua
+        if (scene === 'marte') c = x * x + y * y > (sr - 4) * (sr - 4) ? '#ffe0b0' : '#fff6e0';
+        far.px(sunX + x, sunY + y, c);
+      }
       // nuvens
-      const cloud = night ? 'rgba(40,20,40,0.55)' : 'rgba(255,255,255,0.85)';
-      for (let i = 0; i < 6; i++) {
+      const cloud = scene === 'tempestade' ? 'rgba(20,24,34,0.9)' : night ? 'rgba(40,20,40,0.55)' : 'rgba(255,255,255,0.85)';
+      const nClouds = scene === 'tempestade' ? 16 : (scene === 'lua' || scene === 'abismo') ? 0 : 6;
+      for (let i = 0; i < nClouds; i++) {
         const cx = Math.floor(R() * TW), cy = Math.floor(H * (0.08 + R() * 0.25)), w = 16 + Math.floor(R() * 26);
         for (let k = 0; k < 5; k++) {
           const bx = cx + Math.floor((k / 5) * w), br = 3 + Math.floor(R() * 4);
@@ -612,7 +619,7 @@
       const hillFar = mix(theme.hill, theme.sky2, 0.45);
       const fw = [[H * 0.06, 2, R() * 6], [H * 0.035, 5, R() * 6], [H * 0.015, 11, R() * 6]];
       for (let x = 0; x < TW; x++) {
-        const top = Math.round(H * 0.5 + wave(x, fw) - (scene === 'serra' ? H * 0.06 : 0));
+        const top = Math.round(H * 0.5 + wave(x, fw) - (scene === 'serra' || scene === 'neve' ? H * 0.06 : 0) + (scene === 'praia' || scene === 'pantanal' ? H * 0.08 : 0));
         far.rect(x, top, 1, H - top, hillFar);
         far.px(x, top, shade(hillFar, 0.15));
       }
@@ -677,6 +684,114 @@
           });
           for (let i = 0; i < 3; i++) { let x = 60 + i * 170, y = 0; for (let k = 0; k < 40; k++) { far.px(x, y, '#d9c8ff'); x += Math.floor(R() * 3) - 1; y++; } }
           break;
+        case 'praia':
+          for (let x = 0; x < TW; x++) { const y0 = Math.round(H * 0.56); far.rect(x, y0, 1, H - y0, '#2f8fb8'); if ((x + Math.floor(x / 9)) % 7 === 0) far.px(x, y0 + 3 + (x % 4), '#bfe8f8'); far.px(x, y0, '#8ad0f0'); }
+          for (let x = 0; x < TW; x++) { mid.rect(x, tops[x] + 6, 1, H, '#e8cc88'); }
+          feat(7, (x, t) => { // coqueiros
+            for (let y = 0; y < 22; y++) mid.px(x + Math.round(y * y / 120), t - y, y % 3 ? '#8a6a3a' : '#6a4a2a');
+            const cx = x + 4, cy = t - 22;
+            for (let k = -9; k <= 9; k++) { mid.px(cx + k, cy + Math.round(Math.abs(k) * 0.4), '#2f8a3a'); mid.px(cx + k, cy + 1 + Math.round(Math.abs(k) * 0.5), '#3fa84a'); }
+            mid.rect(cx - 1, cy + 1, 3, 2, '#6a4a1a');
+          });
+          feat(3, (x, t) => { mid.rect(x, t - 8, 1, 8, '#ddd'); for (let k = -6; k <= 6; k++) mid.px(x + k, t - 8 - Math.round(Math.sqrt(36 - k * k) / 2), k % 2 ? '#e63946' : '#ffffff'); }); // guarda-sol
+          break;
+        case 'canavial':
+          for (let x = 0; x < TW; x++) for (let y = 0; y < 12; y++) if ((x + y * 3) % 5 !== 0) mid.px(x, tops[x] - y, y > 8 ? ((x % 3) ? '#a8c24a' : '#7a9a2a') : (x % 2 ? '#8a9a3a' : '#c8b45a'));
+          feat(2, (x, t) => { mid.rect(x - 10, t - 20, 20, 8, '#8a3a2a'); mid.rect(x - 12, t - 22, 24, 2, '#5a2a1a'); mid.rect(x + 4, t - 34, 4, 14, '#7a7a7a'); }); // engenho
+          break;
+        case 'sertao':
+          feat(8, (x, t) => { // mandacarus
+            mid.rect(x, t - 16, 3, 16, '#3a7a3a'); mid.rect(x - 4, t - 10, 2, 6, '#3a7a3a'); mid.rect(x - 4, t - 6, 4, 2, '#3a7a3a'); mid.rect(x + 4, t - 13, 2, 7, '#3a7a3a'); mid.rect(x + 3, t - 8, 3, 2, '#3a7a3a'); mid.px(x + 1, t - 16, '#ff5aa0');
+          });
+          feat(5, (x, t) => { for (let k = 0; k < 6; k++) mid.px(x + k, t - 6 + Math.round(Math.abs(k - 3) * 0.8), '#d8d0b8'); mid.rect(x + 1, t - 5, 4, 2, '#c8c0a8'); }); // ossada
+          break;
+        case 'favela':
+          feat(16, (x, t, i) => { // casinhas coloridas empilhadas
+            const cols = ['#e8a04a', '#d85a4a', '#4a9ad8', '#e8d04a', '#8ad04a', '#c87aa8', '#f2f2e8'];
+            for (let k = 0; k < 1 + (i % 3); k++) { const w = 12 + (i % 3) * 2, y = t - 9 - k * 9; mid.rect(x - w / 2, y, w, 9, cols[(i * 3 + k) % cols.length]); mid.rect(x - w / 2, y, w, 1, '#5a3a2a'); mid.rect(x - 2, y + 3, 3, 3, '#2a2a3a'); if (k % 2) mid.rect(x + 3, y + 2, 2, 2, '#9fe3ff'); }
+          });
+          for (let x = 0; x < TW; x++) if (x % 50 < 48) far.px(x, Math.round(H * 0.38 + Math.sin(x / 25) * 3), '#2a2a2a'); // fios
+          break;
+        case 'pantanal':
+          for (let x = 0; x < TW; x++) { const y0 = tops[x] + 3; mid.rect(x, y0, 1, 6, '#4a8aa0'); if (x % 9 === 0) mid.px(x, y0 + 2, '#a8d8e8'); }
+          feat(6, (x, t) => { mid.rect(x, t - 18, 2, 18, '#5a4a30'); for (let k = -6; k <= 6; k++) for (let y = 0; y < 5; y++) if (Math.abs(k) + y < 7) mid.px(x + k, t - 20 - y, (k + y) % 2 ? '#2f6a2a' : '#4a8a3a'); });
+          feat(2, (x, t) => { mid.rect(x, t + 2, 14, 2, '#3a5a2a'); mid.rect(x + 11, t + 1, 3, 1, '#3a5a2a'); mid.px(x + 12, t + 1, '#ffd200'); }); // jacaré
+          feat(4, (x, t) => { mid.rect(x, t - 9, 1, 8, '#e0e0e0'); mid.rect(x - 1, t - 12, 3, 3, '#f2f2f2'); mid.px(x - 2, t - 11, '#222'); }); // tuiuiú
+          break;
+        case 'cidade':
+          feat(14, (x, t, i) => { // prédios
+            const h = 26 + ((i * 37) % 40), w = 16 + (i % 3) * 4, col = ['#5a6278', '#6a6a7a', '#4a5468', '#7a7068'][i % 4];
+            far.rect(x - w / 2, Math.round(H * 0.62) - h, w, h + 40, mix(col, theme.sky2, 0.3));
+            for (let yy = 4; yy < h; yy += 5) for (let xx = 2; xx < w - 2; xx += 4) far.px(x - w / 2 + xx, Math.round(H * 0.62) - h + yy, ((xx + yy + i) % 3) ? '#e8e0a0' : '#3a3a48');
+          });
+          feat(10, (x, t) => { mid.rect(x, t - 14, 1, 14, '#3a3a3a'); mid.rect(x, t - 14, 4, 1, '#3a3a3a'); mid.px(x + 3, t - 13, '#fff6c8'); }); // postes
+          break;
+        case 'floresta':
+          feat(24, (x, t, i) => { // árvores altas e cipós
+            const h = 20 + (i % 4) * 5;
+            mid.rect(x, t - h, 2, h, '#4a3020');
+            for (let y = -7; y <= 0; y++) for (let k = -8; k <= 8; k++) if (k * k + y * y * 2.5 <= 64) mid.px(x + k, t - h + y, (k * 3 + y) % 4 ? '#1f6a2a' : '#2f8a3a');
+            if (i % 3 === 0) for (let y = 0; y < 14; y++) mid.px(x + 5 + (y % 2), t - h + y, '#3a7a2a');
+          });
+          for (let i = 0; i < 6; i++) { const x = Math.floor(R() * TW), y = Math.floor(H * (0.2 + R() * 0.2)); far.rect(x, y, 3, 2, ['#e63946', '#3a86ff', '#ffd200'][i % 3]); } // araras
+          break;
+        case 'neve': case 'geleira':
+          if (scene === 'geleira') feat(6, (x, t) => { for (let y = 0; y < 30; y++) mid.rect(x - (30 - y) / 2, t - y, 30 - y, 1, y % 4 ? '#c8e8f8' : '#a8d0f0'); }); // icebergs
+          feat(scene === 'neve' ? 16 : 5, (x, t) => { // pinheiros com neve
+            for (let y = 0; y < 14; y++) { const w = Math.floor(y / 2); mid.rect(x - w, t - 14 + y, w * 2 + 1, 1, y % 3 === 0 ? '#f4f8ff' : '#2f5a4a'); }
+            mid.rect(x, t, 1, 2, '#4a3020');
+          });
+          for (let i = 0; i < 80; i++) far.px(Math.floor(R() * TW), Math.floor(R() * H * 0.8), '#ffffff');
+          for (let x = 0; x < TW; x++) far.px(x, Math.round(H * 0.5 + wave(x, fw)), '#ffffff');
+          break;
+        case 'cemiterio':
+          feat(14, (x, t, i) => { // cruzes e lápides
+            if (i % 2) { mid.rect(x, t - 12, 2, 12, '#6a6a72'); mid.rect(x - 3, t - 9, 8, 2, '#6a6a72'); }
+            else { mid.rect(x - 3, t - 8, 7, 8, '#5a5a62'); mid.rect(x - 2, t - 9, 5, 1, '#5a5a62'); mid.px(x, t - 5, '#3a3a42'); }
+          });
+          feat(4, (x, t) => { for (let k = 0; k < 3; k++) { mid.rect(x - 7 + k, t - 3 - k * 3, 14, 3, ['#5a3a2a', '#4a4a4a', '#6a2a1a'][k]); } }); // carcaças
+          feat(3, (x, t) => { mid.rect(x, t - 22, 2, 22, '#2a2420'); mid.rect(x - 6, t - 18, 6, 1, '#2a2420'); mid.rect(x + 2, t - 14, 5, 1, '#2a2420'); }); // árvore seca
+          break;
+        case 'canion':
+          feat(5, (x, t, i) => { // mesas de pedra
+            const w = 30 + (i % 3) * 10, h = 34 + (i % 2) * 14;
+            far.rect(x - w / 2, Math.round(H * 0.62) - h, w, h + 40, '#c0703a'); far.rect(x - w / 2, Math.round(H * 0.62) - h, w, 3, '#e8a060');
+            for (let yy = 8; yy < h; yy += 9) far.rect(x - w / 2, Math.round(H * 0.62) - h + yy, w, 1, '#9a4a2a');
+          });
+          feat(6, (x, t) => { mid.rect(x, t - 10, 3, 10, '#4a7a3a'); mid.rect(x - 3, t - 7, 3, 2, '#4a7a3a'); });
+          break;
+        case 'usina':
+          feat(3, (x, t) => { // torres de resfriamento
+            for (let y = 0; y < 44; y++) { const w = 14 + Math.round(Math.abs(y - 28) * 0.35); far.rect(x - w, Math.round(H * 0.62) - y, w * 2, 1, y % 7 ? '#9a9a90' : '#7a7a70'); }
+            for (let i = 0; i < 14; i++) far.rect(x - 8 + Math.floor(R() * 16), Math.round(H * 0.62) - 48 - i * 3, 5 + Math.floor(R() * 6), 3, 'rgba(240,240,230,0.7)');
+          });
+          feat(8, (x, t) => { mid.rect(x, t - 18, 4, 18, '#5a4a3a'); mid.rect(x - 1, t - 18, 6, 2, '#d62c1a'); }); // chaminés
+          feat(6, (x, t) => { mid.rect(x, t - 6, 8, 6, '#d4a017'); mid.px(x + 3, t - 4, '#1c1712'); mid.px(x + 4, t - 3, '#1c1712'); }); // tambores radioativos
+          break;
+        case 'tempestade':
+          for (let i = 0; i < 4; i++) { let x = 40 + i * 130, y = Math.round(H * 0.2); for (let k = 0; k < 50; k++) { far.px(x, y, '#f0f0ff'); far.px(x + 1, y, 'rgba(200,200,255,0.5)'); x += Math.floor(R() * 3) - 1; y++; } }
+          for (let i = 0; i < 200; i++) far.px(Math.floor(R() * TW), Math.floor(R() * H), 'rgba(170,190,220,0.6)');
+          feat(8, (x, t) => { mid.rect(x, t - 16, 1, 16, '#1a1a1a'); for (let k = 0; k < 6; k++) mid.px(x - k, t - 16 + k, '#1a1a1a'); });
+          break;
+        case 'lua': case 'marte':
+          if (scene === 'lua') for (let i = 0; i < 120; i++) far.px(Math.floor(R() * TW), Math.floor(R() * H * 0.6), i % 4 ? 'rgba(255,255,255,0.5)' : '#ffffff');
+          feat(10, (x, t, i) => { // crateras
+            const r = 4 + (i % 4) * 2;
+            for (let k = -r; k <= r; k++) { mid.px(x + k, t + 1 + Math.round(Math.sqrt(r * r - k * k) / 3), shade(hill, -0.25)); mid.px(x + k, t, shade(hill, 0.25)); }
+          });
+          feat(2, (x, t) => { mid.rect(x, t - 6, 8, 4, '#c9d1d9'); mid.rect(x + 3, t - 12, 1, 6, '#c9d1d9'); mid.rect(x + 4, t - 12, 5, 3, scene === 'lua' ? '#3a86ff' : '#d62c1a'); mid.px(x, t - 2, '#555'); mid.px(x + 7, t - 2, '#555'); }); // jipe/bandeira
+          break;
+        case 'abismo':
+          for (let i = 0; i < 40; i++) far.px(Math.floor(R() * TW), Math.floor(R() * H * 0.7), 'rgba(180,120,255,0.5)');
+          feat(9, (x, t) => { for (let y = 0; y < 30; y++) mid.px(x + Math.round(Math.sin(y / 4) * 2), t - y, '#2a1a3a'); mid.px(x, t - 30, '#c080ff'); });
+          break;
+        case 'fim':
+          for (let i = 0; i < 30; i++) far.px(Math.floor(R() * TW), Math.floor(R() * H * 0.5), '#ff6060');
+          feat(12, (x, t, i) => { // destroços em chamas
+            for (let k = 0; k < 3; k++) mid.rect(x - 6 + k * 2, t - 3 - k * 3, 12 - k * 4, 3, ['#3a1a1a', '#2a1010', '#4a2020'][k]);
+            mid.px(x, t - 11, '#ff6a00'); mid.px(x + 1, t - 12, '#ffd200'); mid.px(x - 1, t - 10, '#ff3b00');
+          });
+          break;
       }
       return { sky: sky.cv, far: far.cv, mid: mid.cv };
     });
@@ -689,7 +804,13 @@
       g.rect(0, 0, 16, 16, theme.ground);
       const dots = { campo: ['#6a4220', '#a87040'], ferrovelho: ['#5a3418', '#9a6a3a', '#8a3a1a'], pedreira: ['#55524c', '#8a8780', '#9e9b94'],
         lixao: ['#3a3628', '#6a6a4a', '#7a3a2a', '#4a6a8a'], serra: ['#33261a', '#5a4430'], desmanche: ['#4a2a1c', '#7a4a32', '#9a9aa0'],
-        vulcao: ['#1a100c', '#3a2820', '#ff5a00'], inferno: ['#140f1c', '#2c2238', '#5e2a7a'] }[scene] || ['#000', '#fff'];
+        vulcao: ['#1a100c', '#3a2820', '#ff5a00'], inferno: ['#140f1c', '#2c2238', '#5e2a7a'],
+        praia: ['#c8a05a', '#f0dca0', '#ffffff'], canavial: ['#5a3418', '#9a6a3a'], sertao: ['#8a4a2a', '#c8844a', '#6a3a1a'],
+        favela: ['#5a3420', '#9a6a4a', '#a83a2a'], pantanal: ['#2a2014', '#5a4a30', '#3a5a2a'], cidade: ['#3a3a40', '#6a6a70', '#e8d04a'],
+        floresta: ['#2a1a0c', '#4a3a20', '#2a5a1a'], neve: ['#5a6a7a', '#c8d8e8', '#ffffff'], cemiterio: ['#1a1410', '#3a3028', '#4a4a4a'],
+        canion: ['#6a2a10', '#a84a2a', '#c8703a'], usina: ['#2a2a24', '#5a5a4a', '#d4a017'], geleira: ['#3a6a98', '#8ac0e8', '#ffffff'],
+        tempestade: ['#1a1a1a', '#3a3a3a'], lua: ['#6a6a70', '#b0b0b8', '#4a4a50'], marte: ['#5a1a0a', '#a84a2a', '#c86a3a'],
+        abismo: ['#08040c', '#2a1a3a', '#6a3a9a'], fim: ['#0a0404', '#3a1010', '#ff3b00'] }[scene] || ['#000', '#fff'];
       for (let i = 0; i < 28; i++) g.px(Math.floor(R() * 16), Math.floor(R() * 16), dots[i % dots.length]);
       for (let i = 0; i < 3; i++) { const x = Math.floor(R() * 14), y = Math.floor(R() * 14); g.rect(x, y, 2, 2, dots[1 % dots.length]); g.px(x, y, shade(dots[1 % dots.length], 0.25)); }
       if (scene === 'vulcao') for (let i = 0; i < 6; i++) g.px(3 + i, 8 + (i % 2), '#ff8c1a');
