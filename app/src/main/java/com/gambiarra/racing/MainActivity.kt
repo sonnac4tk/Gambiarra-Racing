@@ -55,6 +55,9 @@ class MainActivity : ComponentActivity() {
         webView.addJavascriptInterface(object {
             @JavascriptInterface
             fun getVersion(): String = BuildConfig.VERSION_NAME
+
+            @JavascriptInterface
+            fun checkUpdate() { Updater.check(this@MainActivity, true) }
         }, "AndroidApp")
         setContentView(webView)
 
@@ -73,7 +76,6 @@ class MainActivity : ComponentActivity() {
             }
         })
 
-        if (savedInstanceState == null) Updater.check(this)
     }
 
     private fun hideSystemBars() {
@@ -101,6 +103,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         webView.onResume()
         Updater.install(this) // continua a instalação se o usuário acabou de dar a permissão
+        Updater.check(this)   // procura versão nova ao abrir e ao voltar para o jogo
     }
 
     override fun onDestroy() {

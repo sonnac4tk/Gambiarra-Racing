@@ -715,7 +715,14 @@
   }
   requestAnimationFrame(frame);
 
-  try { if (window.AndroidApp) $('#version').textContent = 'versão ' + window.AndroidApp.getVersion(); } catch (e) { /* navegador */ }
+  try {
+    if (window.AndroidApp) {
+      const v = $('#version');
+      v.innerHTML = 'versão ' + window.AndroidApp.getVersion() + ' · <u>procurar atualização</u>';
+      v.style.pointerEvents = 'auto'; v.style.cursor = 'pointer';
+      v.addEventListener('click', () => { GR.Audio.click(); try { window.AndroidApp.checkUpdate(); } catch (e) { /* versão antiga */ } });
+    }
+  } catch (e) { /* navegador */ }
 
   // o navegador só libera som depois do primeiro toque
   const destravar = () => { GR.Audio.init(); GR.Audio.resume(); if (state.screen !== 'hud') GR.Audio.playMusic('musica_menu'); };

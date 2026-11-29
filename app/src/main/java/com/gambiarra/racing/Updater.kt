@@ -21,29 +21,69 @@ import kotlin.concurrent.thread
 object Updater {
     private const val VERSION_URL =
         "https://raw.githubusercontent.com/sonnac4tk/Gambiarra-Racing/main/version.json"
+    private const val API_URL =
+        "https://api.github.com/repos/sonnac4tk/Gambiarra-Racing/contents/version.json?ref=main"
 
     private var pendingApk: File? = null
+    private var lastCheck = 0L
+    private var checking = false
+    private var offered = false
 
-    fun check(activity: Activity) {
+    /** Lê o version.json. Tenta a API do GitHub (sem cache) e, se falhar, o raw. */
+    private fun fetchVersion(): JSONObject {
+        val t = System.currentTimeMillis()
+        return try {
+            val conn = open("$API_URL&t=$t")
+            conn.setRequestProperty("Accept", "application/vnd.github.raw")
+            try {
+                if (conn.responseCode != 200) throw IllegalStateException("HTTP ${conn.responseCode}")
+                JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            } finally { conn.disconnect() }
+        } catch (_: Exception) {
+            JSONObject(httpGetText("$VERSION_URL?t=$t"))
+        }
+    }
+
+    /**
+     * Procura versão nova. Automático: ao abrir e ao voltar para o jogo (no máximo a cada 2 min).
+     * manual = true: botão do menu, sempre avisa o resultado.
+     */
+    fun check(activity: Activity, manual: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (checking) return
+        if (!manual && (offered || now - lastCheck < 120_000)) return
+        checking = true
+        lastCheck = now
+        if (manual) activity.runOnUiThread { Toast.makeText(activity, "Procurando atualização…", Toast.LENGTH_SHORT).show() }
         thread {
             try {
-                val json = JSONObject(httpGetText("$VERSION_URL?t=${System.currentTimeMillis()}"))
+                val json = fetchVersion()
                 val code = json.getInt("versionCode")
-                if (code <= BuildConfig.VERSION_CODE) return@thread
+                if (code <= BuildConfig.VERSION_CODE) {
+                    if (manual) activity.runOnUiThread {
+                        Toast.makeText(activity, "Você já tem a versão mais nova (${BuildConfig.VERSION_NAME}).", Toast.LENGTH_LONG).show()
+                    }
+                    return@thread
+                }
                 val name = json.optString("versionName", code.toString())
                 val apkUrl = json.getString("apkUrl")
                 val notes = json.optString("notes", "")
                 activity.runOnUiThread {
                     if (activity.isFinishing) return@runOnUiThread
+                    offered = true
                     AlertDialog.Builder(activity)
                         .setTitle("Nova versão disponível")
-                        .setMessage("Versão $name\n\n$notes")
+                        .setMessage("Você tem a ${BuildConfig.VERSION_NAME}. Nova: $name\n\n$notes")
                         .setPositiveButton("Atualizar") { _, _ -> download(activity, apkUrl) }
                         .setNegativeButton("Depois", null)
                         .show()
                 }
-            } catch (_: Exception) {
-                // sem internet ou sem atualização: segue o jogo
+            } catch (e: Exception) {
+                if (manual) activity.runOnUiThread {
+                    Toast.makeText(activity, "Não consegui verificar (sem internet?): ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                checking = false
             }
         }
     }
