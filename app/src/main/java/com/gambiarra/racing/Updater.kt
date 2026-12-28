@@ -27,7 +27,8 @@ object Updater {
     private var pendingApk: File? = null
     private var lastCheck = 0L
     private var checking = false
-    private var offered = false
+    /** Última versão já oferecida nesta sessão (cada versão nova volta a perguntar). */
+    private var offeredCode = 0
 
     /** Lê o version.json. Tenta a API do GitHub (sem cache) e, se falhar, o raw. */
     private fun fetchVersion(): JSONObject {
@@ -51,7 +52,7 @@ object Updater {
     fun check(activity: Activity, manual: Boolean = false) {
         val now = System.currentTimeMillis()
         if (checking) return
-        if (!manual && (offered || now - lastCheck < 120_000)) return
+        if (!manual && now - lastCheck < 120_000) return
         checking = true
         lastCheck = now
         if (manual) activity.runOnUiThread { Toast.makeText(activity, "Procurando atualização…", Toast.LENGTH_SHORT).show() }
@@ -64,7 +65,7 @@ object Updater {
                 val pend = WebBundle.pendingVersion(activity)
                 if (code <= WebBundle.versionCode() || code <= pend) {
                     activity.runOnUiThread {
-                        if (pend > WebBundle.versionCode()) offerReload(activity, "1.0.$pend", notes)
+                        if (pend > WebBundle.versionCode()) offerReload(activity, pend, "1.0.$pend", notes, manual)
                         else if (manual) Toast.makeText(activity, "Você já tem a versão mais nova (${WebBundle.versionName()}).", Toast.LENGTH_LONG).show()
                     }
                     return@thread
@@ -83,7 +84,7 @@ object Updater {
                         } finally { conn.disconnect() }
                         WebBundle.install(activity, zip, code, json.optString("webSha256", ""))
                         zip.delete()
-                        activity.runOnUiThread { offerReload(activity, name, notes) }
+                        activity.runOnUiThread { offerReload(activity, code, name, notes, manual) }
                         return@thread
                     } catch (_: Exception) {
                         // se o pacote leve falhar, cai para o APK completo
@@ -91,8 +92,8 @@ object Updater {
                 }
                 val apkUrl = json.getString("apkUrl")
                 activity.runOnUiThread {
-                    if (activity.isFinishing) return@runOnUiThread
-                    offered = true
+                    if (activity.isFinishing || (!manual && code <= offeredCode)) return@runOnUiThread
+                    offeredCode = code
                     AlertDialog.Builder(activity)
                         .setTitle("Nova versão disponível")
                         .setMessage("Você tem a ${WebBundle.versionName()}. Nova: $name\n\nEsta versão mexe na parte Android do app, então precisa instalar o APK.\n\n$notes")
@@ -111,9 +112,9 @@ object Updater {
     }
 
     /** Pacote leve já baixado: pergunta se aplica agora (recarrega o jogo) ou na próxima vez. */
-    private fun offerReload(activity: Activity, name: String, notes: String) {
-        if (activity.isFinishing || offered) return
-        offered = true
+    private fun offerReload(activity: Activity, code: Int, name: String, notes: String, manual: Boolean) {
+        if (activity.isFinishing || (!manual && code <= offeredCode)) return
+        offeredCode = code
         AlertDialog.Builder(activity)
             .setTitle("Jogo atualizado!")
             .setMessage("A versão $name já foi baixada, sem precisar reinstalar.\n\n$notes")
