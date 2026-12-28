@@ -579,9 +579,98 @@
   const TW = 512; // largura do ladrilho (repete sem emenda)
   function wave(x, list) { let y = 0; for (const [a, f, p] of list) y += a * Math.sin((x / TW) * Math.PI * 2 * f + p); return y; }
 
+  // direção da luz (vetor apontando PARA o sol, em pixels: x para a direita, y para baixo)
+  const LX = -0.62, LY = -0.78;
+
+  // morro iluminado: a encosta virada para o sol fica clara e a outra escura.
+  // A sombra desce em diagonal (na direção da luz), como em pixel art de verdade, sem listras.
+  function litHills(g, topAt, col, k) {
+    const H = g.cv.height, img = g.x.getImageData(0, 0, TW, H), D = img.data;
+    const tops = new Int16Array(TW), face = new Float32Array(TW);
+    for (let x = 0; x < TW; x++) tops[x] = topAt(x);
+    for (let x = 0; x < TW; x++) {
+      let sum = 0;
+      for (let j = -4; j <= 4; j++) sum += tops[(x + j + 1 + TW) % TW] - tops[(x + j - 1 + TW) % TW];
+      face[x] = sum / 18; // >0: desce para a direita (de costas para o sol)
+    }
+    const shift = -LX / -LY; // quantos px a sombra anda para a direita a cada px para baixo
+    for (let x = 0; x < TW; x++) {
+      for (let y = tops[x]; y < H; y++) {
+        const d = y - tops[x], i = (y * TW + x) * 4;
+        if (D[i + 3] === 0) continue;
+        const f = face[(x - Math.round(d * shift) + TW * 4) % TW]; // de onde veio a luz que chega aqui
+        let m = 1;
+        if (f > 0.25) m = 1 - k * 1.6 * Math.min(1, f) * Math.max(0.35, 1 - d / 60);
+        else if (f < -0.25 && d < 4) m = 1 + k * 1.2;
+        if (m !== 1) { D[i] = Math.min(255, D[i] * m); D[i + 1] = Math.min(255, D[i + 1] * m); D[i + 2] = Math.min(255, D[i + 2] * m); }
+      }
+    }
+    g.x.putImageData(img, 0, 0);
+  }
+
+  // primeiro plano: silhuetas mais escuras e mais perto (andam mais rápido que os morros)
+  function drawNear(g, scene, theme, H, R, night) {
+    const base = shade(theme.hill, night ? -0.55 : -0.42), hi = shade(base, 0.18), lo = shade(base, -0.25);
+    const w = [[H * 0.03, 4, R() * 6], [H * 0.012, 13, R() * 6]];
+    const tops = [];
+    for (let x = 0; x < TW; x++) {
+      const t = Math.round(H * 0.74 + wave(x, w));
+      tops.push(t);
+      g.rect(x, t, 1, H - t, base);
+      const d = Math.round(H * 0.74 + wave((x + 2) % TW, w)) - Math.round(H * 0.74 + wave((x - 2 + TW) % TW, w));
+      g.px(x, t, d < 0 ? hi : lo);
+    }
+    const kind = { campo: 'tree', serra: 'pine', neve: 'pine', geleira: 'pine', floresta: 'tree', cidade: 'post', favela: 'post', usina: 'post',
+      sertao: 'cactus', canion: 'cactus', ferrovelho: 'tire', desmanche: 'tire', lixao: 'tire', cemiterio: 'cross', praia: 'palm',
+      pantanal: 'reed', canavial: 'reed', pedreira: 'rock', lua: 'rock', marte: 'rock', vulcao: 'rock', inferno: 'spike', abismo: 'spike',
+      fim: 'spike', tempestade: 'deadtree' }[scene] || 'rock';
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const x = Math.floor((i + 0.2 + R() * 0.6) * TW / n), t = tops[x];
+      // arbusto ou pedra baixa em toda cena
+      for (let y = 0; y < 6; y++) for (let k = -7 + y; k <= 7 - y; k++) g.px(x + 18 + k, t - y, (k * LX * 2 + (-y) * LY) > 3 ? hi : base);
+      switch (kind) {
+        case 'tree': case 'deadtree':
+          g.rect(x, t - 30, 3, 30, base); g.rect(x, t - 30, 1, 30, hi);
+          if (kind === 'tree') for (let y = -10; y <= 0; y++) for (let k = -11; k <= 11; k++) { if (k * k + y * y * 2.2 <= 121) g.px(x + 1 + k, t - 34 + y, k + y < -6 ? hi : base); }
+          else { g.rect(x - 8, t - 24, 8, 2, base); g.rect(x + 3, t - 18, 7, 2, base); }
+          break;
+        case 'pine':
+          for (let y = 0; y < 34; y++) { const ww = Math.floor(y / 2.4); g.rect(x - ww, t - 34 + y, ww * 2 + 1, 1, base); g.px(x - ww, t - 34 + y, hi); }
+          break;
+        case 'post':
+          g.rect(x, t - 40, 2, 40, base); g.rect(x, t - 40, 10, 2, base); g.px(x, t - 40, hi);
+          break;
+        case 'cactus':
+          g.rect(x, t - 26, 4, 26, base); g.rect(x, t - 26, 1, 26, hi); g.rect(x - 6, t - 16, 6, 3, base); g.rect(x - 6, t - 22, 3, 7, base); g.rect(x + 4, t - 20, 5, 3, base); g.rect(x + 7, t - 26, 3, 7, base);
+          break;
+        case 'tire':
+          for (let k = 0; k < 3; k++) { g.rect(x - 8, t - 5 - k * 5, 16, 4, base); g.rect(x - 8, t - 5 - k * 5, 16, 1, hi); g.rect(x - 3, t - 4 - k * 5, 6, 2, lo); }
+          break;
+        case 'cross':
+          g.rect(x, t - 22, 3, 22, base); g.rect(x - 5, t - 17, 13, 3, base); g.px(x, t - 22, hi);
+          break;
+        case 'palm':
+          for (let y = 0; y < 36; y++) g.rect(x + Math.round(y * y / 160), t - y, 2, 1, base);
+          for (let k = -14; k <= 14; k++) { g.px(x + 8 + k, t - 36 + Math.round(Math.abs(k) * 0.45), base); g.px(x + 8 + k, t - 35 + Math.round(Math.abs(k) * 0.55), base); }
+          break;
+        case 'reed':
+          for (let k = -10; k <= 10; k += 2) g.rect(x + k, t - 12 - ((k * 7 + 21) % 9), 1, 12 + ((k * 7 + 21) % 9), base);
+          break;
+        case 'spike':
+          for (let y = 0; y < 28; y++) g.px(x + Math.round(Math.sin(y / 4) * 2), t - y, base), g.px(x + 1 + Math.round(Math.sin(y / 4) * 2), t - y, base);
+          break;
+        default: // pedra grande
+          for (let y = 0; y < 12; y++) for (let k = -12 + y; k <= 12 - y * 0.6; k++) g.px(x + k, t - y, k < -6 + y ? hi : base);
+      }
+    }
+  }
+
   function sceneLayers(scene, theme, H) {
     return cached('scene|' + scene + '|' + H, () => {
+      // 5 camadas de parallax: céu/estrelas, nuvens, montanhas distantes, morros e primeiro plano
       const far = canvas(TW, H), mid = canvas(TW, H), sky = canvas(1, H);
+      const cel = canvas(TW, H), clouds = canvas(TW, H), near = canvas(TW, H);
       const R = rng(scene.length * 999 + H);
       // céu em faixas com pontilhado
       const bands = 10;
@@ -594,15 +683,21 @@
       const night = ['vulcao', 'inferno', 'cemiterio', 'tempestade', 'lua', 'abismo', 'fim'].indexOf(scene) >= 0;
       // sol / lua / estrelas
       if (night) {
-        for (let i = 0; i < 70; i++) far.px(Math.floor(R() * TW), Math.floor(R() * H * 0.5), i % 5 ? 'rgba(255,255,255,0.5)' : '#ffffff');
+        for (let i = 0; i < 70; i++) cel.px(Math.floor(R() * TW), Math.floor(R() * H * 0.5), i % 5 ? 'rgba(255,255,255,0.5)' : '#ffffff');
       }
-      const sunX = 380, sunY = Math.round(H * 0.16), sr = scene === 'inferno' ? 9 : scene === 'lua' ? 14 : 12;
+      // o sol fica parado na tela (alto, à esquerda) e é dele que vem toda a luz da cena
+      const sr = scene === 'inferno' ? 9 : scene === 'lua' ? 14 : 12;
+      const sun = canvas(sr * 2 + 9, sr * 2 + 9), sunX = sr + 4, sunY = sr + 4;
       const sunCol = { inferno: '#d9c8ff', vulcao: '#ff9a5a', cemiterio: '#f0f0d8', tempestade: null, abismo: '#6a3a9a', fim: '#ff2020', lua: '#3a7ad8', marte: '#fff0d8' }[scene];
       if (sunCol !== null) for (let y = -sr; y <= sr; y++) for (let x = -sr; x <= sr; x++) if (x * x + y * y <= sr * sr) {
         let c = sunCol || '#fff6c8';
         if (scene === 'lua' && ((x * 3 + y * 5) % 7 === 0 || (x > 2 && y < 0 && x * x + y * y < 40))) c = '#3a9a4a'; // a Terra vista da Lua
         if (scene === 'marte') c = x * x + y * y > (sr - 4) * (sr - 4) ? '#ffe0b0' : '#fff6e0';
-        far.px(sunX + x, sunY + y, c);
+        sun.px(sunX + x, sunY + y, c);
+      }
+      if (sunCol !== null) for (let a = 0; a < 48; a++) { // halo
+        const an = a / 48 * Math.PI * 2;
+        sun.px(Math.round(sunX + Math.cos(an) * (sr + 3)), Math.round(sunY + Math.sin(an) * (sr + 3)), 'rgba(255,255,230,0.25)');
       }
       // nuvens
       const cloud = scene === 'tempestade' ? 'rgba(20,24,34,0.9)' : night ? 'rgba(40,20,40,0.55)' : 'rgba(255,255,255,0.85)';
@@ -611,9 +706,13 @@
         const cx = Math.floor(R() * TW), cy = Math.floor(H * (0.08 + R() * 0.25)), w = 16 + Math.floor(R() * 26);
         for (let k = 0; k < 5; k++) {
           const bx = cx + Math.floor((k / 5) * w), br = 3 + Math.floor(R() * 4);
-          for (let y = -br; y <= 0; y++) for (let x = -br; x <= br; x++) if (x * x + y * y <= br * br) far.px((bx + x + TW) % TW, cy + y, cloud);
+          for (let y = -br; y <= 0; y++) for (let x = -br; x <= br; x++) if (x * x + y * y <= br * br) {
+            // nuvem iluminada pelo sol (alto à esquerda): borda de cima/esquerda clara, de baixo/direita escura
+            const lit = x * LX + y * LY > br * 0.55, sh = -(x * LX + y * LY) > br * 0.35 && y > -br * 0.5;
+            clouds.px((bx + x + TW) % TW, cy + y, night || scene === 'tempestade' ? cloud : lit ? 'rgba(255,255,255,0.95)' : sh ? 'rgba(214,222,236,0.85)' : cloud);
+          }
         }
-        far.rect(cx, cy, w, 2, cloud);
+        clouds.rect(cx, cy, w, 2, night || scene === 'tempestade' ? cloud : 'rgba(214,222,236,0.85)');
       }
       // montanhas distantes
       const hillFar = mix(theme.hill, theme.sky2, 0.45);
@@ -623,6 +722,7 @@
         far.rect(x, top, 1, H - top, hillFar);
         far.px(x, top, shade(hillFar, 0.15));
       }
+      litHills(far, x => Math.round(H * 0.5 + wave(x, fw) - (scene === 'serra' || scene === 'neve' ? H * 0.06 : 0) + (scene === 'praia' || scene === 'pantanal' ? H * 0.08 : 0)), hillFar, 0.06);
       // camada do meio com detalhes de cada cenário
       const hill = theme.hill;
       const mw = [[H * 0.045, 3, R() * 6], [H * 0.02, 7, R() * 6]];
@@ -634,6 +734,7 @@
         mid.px(x, top, shade(hill, 0.2));
         if ((x * 7) % 11 === 0) mid.px(x, top + 2 + (x % 5), shade(hill, -0.12));
       }
+      litHills(mid, x => tops[x], hill, 0.1);
       const feat = (n, fn) => { for (let i = 0; i < n; i++) { const x = Math.floor((i + R() * 0.6) * TW / n); fn(x, tops[x], i); } };
       const dark = shade(hill, -0.35);
       switch (scene) {
@@ -793,7 +894,8 @@
           });
           break;
       }
-      return { sky: sky.cv, far: far.cv, mid: mid.cv };
+      drawNear(near, scene, theme, H, rng(scene.length * 313 + H), night);
+      return { sky: sky.cv, cel: cel.cv, clouds: clouds.cv, far: far.cv, mid: mid.cv, near: near.cv, sun: sunCol === null ? null : sun.cv, night };
     });
   }
 
@@ -822,6 +924,6 @@
     PPM, CPX, K, shade, mix, canvas,
     blockSprite, wheelSprite, coinFrame,
     rockSprite, boxSprite, logSprite, barrierSprite, rampSprite, nailsSprite,
-    sceneLayers, groundTile, TW, zonePixel
+    sceneLayers, groundTile, TW, zonePixel, LX, LY
   };
 })(typeof window !== 'undefined' ? window : globalThis);

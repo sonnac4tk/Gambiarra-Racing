@@ -81,6 +81,29 @@
     }
   }
 
+  // ---------- luz e sombra ----------
+  // posição do sol na tela (fração da largura/altura) e direção da luz (vetor PARA o sol, y para cima)
+  const SUN = { x: 0.2, y: 0.17 };
+  const LIGHT = { x: P.LX, y: -P.LY };      // no mundo (y para cima): sol à esquerda e no alto (x < 0, y > 0)
+  const LIT = ['rgba(255,244,214,0.08)', 'rgba(255,244,214,0.14)', 'rgba(255,244,214,0.2)', 'rgba(255,244,214,0.26)'];
+  const DARK = ['rgba(0,0,0,0.08)', 'rgba(0,0,0,0.14)', 'rgba(0,0,0,0.2)', 'rgba(0,0,0,0.26)'];
+  const SHADOW = { maxH: 7, spread: 0.12 };
+  const SHC = Array.from({ length: 10 }, (_, i) => 'rgba(0,0,0,' + (i / 16).toFixed(3) + ')'); // altura máxima que ainda faz sombra (m) e quanto ela espalha por metro
+  const wlCache = {};
+  function wheelLight(r) {
+    const R = Math.max(3, Math.round(r * PPM));
+    if (wlCache[R]) return wlCache[R];
+    const size = R * 2 + 2, c = P.canvas(size, size), cx = size / 2, cy = size / 2;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const dx = x + 0.5 - cx, dy = y + 0.5 - cy, d = Math.sqrt(dx * dx + dy * dy);
+      if (d > R - 0.2 || d < R - 2.2) continue;
+      const dot = (dx * P.LX + dy * P.LY) / d; // P.LX/LY: para o sol em pixels (y para baixo)
+      if (dot > 0.55) c.px(x, y, 'rgba(255,246,210,0.35)');
+      else if (dot < -0.5) c.px(x, y, 'rgba(0,0,0,0.3)');
+    }
+    return (wlCache[R] = c.cv);
+  }
+
   // ---------- renderizador da corrida ----------
   class Renderer {
     constructor(canvas) {
@@ -206,15 +229,22 @@
       this.camY = Math.round((this.cam.y + (Math.random() - 0.5) * this.shake * 0.3) * PPM) / PPM;
       ctx.imageSmoothingEnabled = false;
 
-      // fundo em parallax
+      // fundo: 5 camadas de parallax (quanto mais perto, mais rápido anda e mais sobe/desce com a câmera)
       const L = P.sceneLayers(scene, th, H);
       ctx.drawImage(L.sky, 0, 0, W, H);
-      const lift = Math.max(-12, Math.min(12, Math.round(this.camY * 1.2)));
-      for (const [img, par, dy] of [[L.far, 0.06, Math.round(lift * 0.4)], [L.mid, 0.18, lift]]) {
-        let off = -Math.round(this.camX * PPM * par) % P.TW;
+      const lift = Math.max(-12, Math.min(12, this.camY * 1.2));
+      const layer = (img, par, dy, drift) => {
+        let off = -Math.round(this.camX * PPM * par + (drift || 0)) % P.TW;
         if (off > 0) off -= P.TW;
-        for (let x = off; x < W; x += P.TW) ctx.drawImage(img, x, dy);
-      }
+        for (let x = off; x < W; x += P.TW) ctx.drawImage(img, x, Math.round(dy));
+      };
+      layer(L.cel, 0.01, 0);                                         // 1. estrelas
+      if (L.sun) ctx.drawImage(L.sun, Math.round(W * SUN.x) - (L.sun.width >> 1), Math.round(H * SUN.y) - (L.sun.height >> 1));
+      layer(L.clouds, 0.03, lift * 0.15, race.t * 3);                // 2. nuvens (com vento)
+      layer(L.far, 0.08, lift * 0.4);                                // 3. montanhas distantes
+      layer(L.mid, 0.2, lift);                                       // 4. morros com detalhes
+      layer(L.near, 0.42, Math.max(-24, Math.min(30, this.camY * 2.6))); // 5. primeiro plano
+      const sunny = this._sunny = !!L.sun, inTunnel = lv.tunnels && lv.tunnels.length && lv.ceilAt(this.camX) !== null;
 
       // chão: uma coluna de pixels por vez (bordas nítidas)
       if (!this._groundPat) this._groundPat = ctx.createPattern(P.groundTile(scene, th), 'repeat');
@@ -224,9 +254,11 @@
       const top = th.top, topHi = P.shade(th.top, 0.3), topLo = P.shade(th.top, -0.25);
       const vx0 = this.camX - W / 2 / PPM, vx1 = this.camX + W / 2 / PPM;
       const zs = race.zones.filter(z => !z.dead && z.x1 > vx0 && z.x0 < vx1 && (z.type === 'lama' || z.type === 'oleo' || z.type === 'areia'));
+      const ys = this._ys && this._ys.length === W + 2 ? this._ys : (this._ys = new Int16Array(W + 2));
+      for (let x = -1; x <= W; x++) ys[x + 1] = this.sy(lv.heightAt(this.camX + (x - W / 2) / PPM));
       for (let x = 0; x < W; x++) {
         const wx = this.camX + (x - W / 2) / PPM;
-        const y = this.sy(lv.heightAt(wx));
+        const y = ys[x + 1];
         // túnel: rocha da montanha acima do teto
         const ce = lv.tunnels && lv.tunnels.length ? lv.ceilAt(wx) : null;
         if (ce !== null) {
@@ -259,12 +291,23 @@
           ctx.fillStyle = topHi; ctx.fillRect(x, y, 1, 1);
           if ((Math.round(wx * PPM) * 7) % 13 === 0) { ctx.fillStyle = top; ctx.fillRect(x, y - 1, 1, 1); }
         }
+        // luz do sol no chão: encosta virada para o sol clareia, a outra escurece
+        if (sunny && ce === null) {
+          const sl = (ys[x] - ys[x + 2]) / 2; // >0: sobe para a direita (pixels por pixel)
+          const lam = (-LIGHT.x * sl + LIGHT.y) / Math.sqrt(1 + sl * sl) - LIGHT.y;
+          // só na borda de cima (a grama/asfalto); 4 tons fixos para não virar listra
+          if (lam > 0.04) { ctx.fillStyle = LIT[Math.min(3, Math.floor(lam * 12))]; ctx.fillRect(x, y, 1, 3); }
+          else if (lam < -0.04) { ctx.fillStyle = DARK[Math.min(3, Math.floor(-lam * 10))]; ctx.fillRect(x, y, 1, 4); }
+        }
         for (const z of zs) {
           if (wx < z.x0 || wx > z.x1) continue;
           const wxp = Math.round(wx * PPM);
           for (let dy = -1; dy <= 3; dy++) { const c = P.zonePixel(z.type, wxp, dy, race.t); if (c) { ctx.fillStyle = c; ctx.fillRect(x, y + dy, 1, 1); } }
         }
       }
+      // sombras do carro e dos obstáculos no chão
+      this._shadows(race, sunny, inTunnel, L.night);
+
       // paredes da montanha nas bocas dos túneis
       for (const tn of lv.tunnels || []) {
         for (const ex of [tn.x0, tn.x1]) {
@@ -382,6 +425,81 @@
       }
     }
 
+    // sombra projetada: cada peça vira uma faixa escura no chão, deslocada na direção oposta ao sol.
+    // Quanto mais alto, mais longe, mais larga e mais clara.
+    _shadows(race, sunny, inTunnel, night) {
+      const ctx = this.ctx, W = this.W, lv = race.level;
+      const acc = this._shA && this._shA.length === W ? this._shA : (this._shA = new Float32Array(W));
+      acc.fill(0);
+      const dir = sunny && !inTunnel ? -LIGHT.x / LIGHT.y : 0;   // m de deslocamento por m de altura
+      const str = (night ? 0.4 : 0.58) * (sunny && !inTunnel ? 1 : 0.7);
+      let any = false;
+      const add = (x, y, halfW) => {
+        const g = lv.heightAt(x), h = y - g;
+        if (h < -0.3 || h > SHADOW.maxH) return;
+        const hh = Math.max(0, h), a = str * (1 - hh / SHADOW.maxH);
+        const xs = x + hh * dir, hw = halfW + hh * SHADOW.spread;
+        const X0 = Math.max(0, this.sx(xs - hw)), X1 = Math.min(W - 1, this.sx(xs + hw));
+        for (let X = X0; X <= X1; X++) { const edge = Math.min(X - X0, X1 - X) + 1, v = a * Math.min(1, edge / 3); if (v > acc[X]) acc[X] = v; }
+        if (X1 >= X0) any = true;
+      };
+      const ch = race.chassis, hs = GR.CELL / 2;
+      for (const b of race.blocks) {
+        if (!b.alive || !b.attached) continue;
+        const p = ch.getWorldPoint(planck.Vec2(b.x, b.y));
+        add(p.x, p.y - hs, hs);
+      }
+      for (const wh of race.wheels) {
+        if (!wh.alive) continue;
+        const p = wh.body.getPosition();
+        add(p.x, p.y - wh.radius, wh.radius * 0.9);
+      }
+      for (const deb of race.debris) { const p = deb.body.getPosition(); add(p.x, p.y, hs); }
+      const vx0 = this.camX - W / 2 / PPM - 2, vx1 = this.camX + W / 2 / PPM + 2;
+      for (const list of [race.staticObs, race.dynamicObs]) for (const o of list) {
+        const p = o.body.getPosition();
+        if (p.x < vx0 || p.x > vx1) continue;
+        for (let f = o.body.getFixtureList(); f; f = f.getNext()) {
+          const bb = f.getAABB(0);
+          if (!bb) continue;
+          const cx = (bb.lowerBound.x + bb.upperBound.x) / 2;
+          add(cx, bb.lowerBound.y, (bb.upperBound.x - bb.lowerBound.x) / 2);
+        }
+      }
+      if (!any) return;
+      const ys = this._ys;
+      for (let X = 0; X < W; X++) {
+        const a = acc[X];
+        if (a < 0.02) continue;
+        const y = ys[X + 1];
+        const q = Math.min(9, Math.round(a * 16));   // tons fixos (cache de cor)
+        ctx.fillStyle = SHC[q];
+        ctx.fillRect(X, y - 1, 1, 6);
+        ctx.fillStyle = SHC[q >> 1];
+        ctx.fillRect(X, y + 5, 1, 4);
+      }
+    }
+
+    // luz na carroceria: borda virada para o sol clareia, a oposta escurece (vale com o carro girando)
+    _carLight(race, ang, sunny) {
+      const ctx = this.ctx;
+      const lx = Math.cos(-ang) * LIGHT.x - Math.sin(-ang) * LIGHT.y, ly = Math.sin(-ang) * LIGHT.x + Math.cos(-ang) * LIGHT.y;
+      const occ = new Set();
+      for (const b of race.blocks) if (b.alive && b.attached) occ.add(b.c * 64 + b.r);
+      const k = sunny ? 1 : 0.5;
+      for (const b of race.blocks) {
+        if (!b.alive || !b.attached) continue;
+        const X = Math.round(b.x * PPM) - 6, Y = Math.round(-b.y * PPM) - 6;
+        // [vizinho, normal local (y para cima), retângulo da borda]
+        const edges = [[b.r - 1, 0, ly, X, Y, 12, 1], [b.r + 1, 0, -ly, X, Y + 11, 12, 1], [b.r, 1, lx, X + 11, Y, 1, 12], [b.r, -1, -lx, X, Y, 1, 12]];
+        for (const [rr, dc, d, ex, ey, ew, eh] of edges) {
+          if (occ.has((b.c + dc) * 64 + rr)) continue;
+          if (d > 0.3) { ctx.fillStyle = 'rgba(255,246,210,' + ((d - 0.3) * 0.6 * k).toFixed(2) + ')'; ctx.fillRect(ex, ey, ew, eh); }
+          else if (d < -0.3) { ctx.fillStyle = 'rgba(0,0,0,' + ((-d - 0.3) * 0.55 * k).toFixed(2) + ')'; ctx.fillRect(ex, ey, ew, eh); if (eh === 1) ctx.fillRect(ex, ey + (ey === Y ? 1 : -1), ew, 1); else ctx.fillRect(ex + (ex === X ? 1 : -1), ey, 1, eh); }
+        }
+      }
+    }
+
     _car(race) {
       const ctx = this.ctx, ch = race.chassis, d = race.stats.design;
       const gas = race.input.gas && race.state === 'running';
@@ -402,6 +520,7 @@
       const p = ch.getPosition(), ang = ch.getAngle();
       ctx.save(); ctx.translate(this.sx(p.x), this.sy(p.y)); ctx.rotate(-ang);
       drawBlocks(ctx, race.blocks, d, true);
+      this._carLight(race, ang, this._sunny);
       // fogo do foguete / rojão
       if (race.turboOn) for (const b of race.blocks) {
         if (!b.alive || !b.attached || b.cat !== 'acessorios' || !b.part.thrust) continue;
@@ -430,6 +549,7 @@
         ctx.save(); ctx.translate(this.sx(bp.x) + wb, this.sy(bp.y)); ctx.rotate(-wh.body.getAngle());
         ctx.drawImage(img, -img.width / 2, -img.height / 2);
         ctx.restore();
+        if (wh.alive) { const lt = wheelLight(wh.radius); ctx.drawImage(lt, this.sx(bp.x) + wb - (lt.width >> 1), this.sy(bp.y) - (lt.height >> 1)); }
       }
       // fumaça: motor danificado e escapamento ao acelerar
       for (const e of race.engines) {
