@@ -1,0 +1,9 @@
+{
+  "versionCode": 41,
+  "versionName": "1.0.41",
+  "apkUrl": "https://raw.githubusercontent.com/sonnac4tk/Gambiarra-Racing/main/gambiarra-racing.apk?v=41",
+  "webUrl": "https://raw.githubusercontent.com/sonnac4tk/Gambiarra-Racing/main/www.zip?v=41",
+  "webSha256": "46b4c18c7725740dd95c6bdf103d2d3b19c3472bef9f5d1b2d59af84898049c4",
+  "nativeHash": "f93a56be07630a15",
+  "notes": "500 fases em 25 regiões com cenários novos, túneis, rajadas de vento, canhões de rojão e a fase 500 impossível; mapa por região"
+}
