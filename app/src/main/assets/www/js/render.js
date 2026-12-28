@@ -226,10 +226,20 @@
         ctx.fillStyle = pat; ctx.fillRect(x, y0, 1, H - y0);
         ctx.fillStyle = 'rgba(0,0,0,0.18)'; if (y + 30 < H) ctx.fillRect(x, y + 30, 1, H - y - 30);
         ctx.fillStyle = 'rgba(0,0,0,0.22)'; if (y + 70 < H) ctx.fillRect(x, y + 70, 1, H - y - 70);
-        ctx.fillStyle = topLo; ctx.fillRect(x, y + 2, 1, 2);
-        ctx.fillStyle = top; ctx.fillRect(x, y, 1, 2);
-        ctx.fillStyle = topHi; ctx.fillRect(x, y, 1, 1);
-        if ((Math.round(wx * PPM) * 7) % 13 === 0) { ctx.fillStyle = top; ctx.fillRect(x, y - 1, 1, 1); }
+        if (lv.roads && lv.roads.length && lv.surfaceAt(wx) === 'asfalto') {
+          // asfalto velho: faixa cinza, faixa amarela tracejada e remendos
+          const wp = Math.round(wx * PPM);
+          ctx.fillStyle = '#2e2e33'; ctx.fillRect(x, y, 1, 5);
+          ctx.fillStyle = '#4a4a52'; ctx.fillRect(x, y, 1, 1);
+          if ((wp >> 3) % 3 === 0) { ctx.fillStyle = '#d8b23a'; ctx.fillRect(x, y + 2, 1, 1); }
+          if ((wp * 13) % 41 === 0) { ctx.fillStyle = '#1e1e22'; ctx.fillRect(x, y + 1, 1, 3); }
+          ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x, y + 5, 1, 2);
+        } else {
+          ctx.fillStyle = topLo; ctx.fillRect(x, y + 2, 1, 2);
+          ctx.fillStyle = top; ctx.fillRect(x, y, 1, 2);
+          ctx.fillStyle = topHi; ctx.fillRect(x, y, 1, 1);
+          if ((Math.round(wx * PPM) * 7) % 13 === 0) { ctx.fillStyle = top; ctx.fillRect(x, y - 1, 1, 1); }
+        }
         for (const z of zs) {
           if (wx < z.x0 || wx > z.x1) continue;
           const wxp = Math.round(wx * PPM);

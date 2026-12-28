@@ -5,7 +5,46 @@
   const pl = G.planck;
   const Vec2 = pl.Vec2;
 
-  // Ajustes gerais de física
+  // =====================================================================
+  //  PARÂMETROS FÍSICOS — todos os números da física ficam aqui
+  // =====================================================================
+  const KG = GR.KG_PER_MASS || 250;   // 1 unidade de massa do jogo = 250 kg
+  const PHYS = {
+    // --- suspensão (mola + amortecedor em cada roda) ---
+    // Cada roda tem uma mola de rigidez fixa: carro mais pesado afunda mais e pode bater no batente.
+    realSuspension: true,   // false = suspensão antiga (frequência fixa)
+    suspRefLoadKg: 150,     // carga por roda em que a mola trabalha na frequência "de fábrica" da roda
+    suspBodyFreq: 0.5,      // fração da frequência da peça usada como frequência da carroceria
+    suspMaxHz: 14,          // limite de rigidez da mola no simulador (estabilidade)
+    suspDamp: 0.3,          // amortecimento (x o da peça), relativo à carga de referência
+    suspMaxDampRatio: 1.0,  // limite do amortecimento da roda (acima disso a roda não acompanha o chão)
+    suspTravelUp: 0.20,     // curso de compressão (m) até o batente
+    suspTravelDown: 0.12,   // curso de extensão (m) até o batente
+    bumpStopK: 30,          // rigidez do batente de borracha (x rigidez da mola)
+    bumpStopDamp: 0.6,      // amortecimento do batente
+    // --- motor: torque conforme o giro (fração do giro máximo da peça) ---
+    torqueCurve: [[0, 0.7], [0.3, 0.9], [0.6, 1.0], [0.85, 0.97], [1.0, 0.9], [1.12, 0.0]],
+    // câmbio automático: [até que fração da velocidade máxima, multiplicação de torque]
+    // (o motor sobe o giro em cada marcha e troca: é isso que deixa o carro forte na saída)
+    gears: [[0.28, 1.3], [0.52, 1.15], [0.76, 1.05], [1.0, 1.0]],
+    gearRpmLow: 0.5,        // giro do motor logo depois de trocar de marcha
+    engineBrake: 0.06,      // freio-motor ao soltar o acelerador (fração do torque)
+    overRevBrake: 0.3,      // segura o carro acima do giro máximo (descidas)
+    // --- piso: aderência (multiplica o atrito do pneu) e resistência ao rolamento ---
+    surfaces: {
+      asfalto: { grip: 1.15, roll: 0.008 },
+      terra: { grip: 1.0, roll: 0.012 },
+      lama: { grip: 0.7, roll: 0.04 }
+    },
+    // --- ar ---
+    airDensity: 1.2,        // kg/m³ (a Lua não tem ar; Marte quase nada)
+    dragCd: 0.8,            // coeficiente de arrasto de uma gambiarra quadrada
+    trackWidth: 1.4         // largura assumida do carro (m) para a área frontal
+  };
+  // densidade do ar por cenário
+  const AIR = { lua: 0, marte: 0.02 };
+
+  // Ajustes de jogo (dano, voo, ajudas)
   const TUNE = {
     gravity: -10,
     torqueScale: 0.22,      // torque somado dos motores -> torque físico total (dividido entre as rodas)
@@ -417,6 +456,102 @@
         this.wheels.push(wh);
       }
       this._recount();
+      // área frontal (para o arrasto): altura ocupada pelas peças x largura assumida
+      let y0 = 1e9, y1 = -1e9;
+      for (const b of this.blocks) { y0 = Math.min(y0, b.y - CELL / 2); y1 = Math.max(y1, b.y + CELL / 2); }
+      for (const wh of this.wheels) { y0 = Math.min(y0, wh.y - wh.radius); y1 = Math.max(y1, wh.y + wh.radius); }
+      this.frontArea = Math.max(0.3, (y1 - y0) * PHYS.trackWidth);
+      const scene = this.level.def.scene;
+      this.airRho = AIR[scene] !== undefined ? AIR[scene] : PHYS.airDensity;
+    }
+
+    // Mola e amortecedor de cada roda: rigidez fixa (N/m) vinda da peça, então a
+    // carga real (peso e posição das peças) decide quanto o carro afunda.
+    _setupSuspension() {
+      const mc = this.chassis.getMass();
+      const n = Math.max(1, this.liveWheels.length);
+      // carga por roda pelo centro de gravidade (regra da alavanca entre as rodas)
+      const com = this.chassis.getLocalCenter();
+      const xs = this.liveWheels.map(w => w.x);
+      const xmin = Math.min(...xs), xmax = Math.max(...xs), span = xmax - xmin;
+      const total = this.totalMass;
+      for (const wh of this.liveWheels) {
+        const p = wh.part, mw = wh.body.getMass();
+        let share = 1 / n;
+        if (n >= 2 && span > 0.1) {
+          // distribui entre os eixos da frente e de trás conforme a distância ao centro de gravidade
+          const t = Math.max(0, Math.min(1, (com.x - xmin) / span));
+          const nearFront = (wh.x - xmin) / span;
+          share = (nearFront * t + (1 - nearFront) * (1 - t)) / (n / 2);
+          share = Math.max(0.15 / n, share);
+        }
+        const loadKg = Math.max(10, total * KG * share);
+        const fBody = p.susp * PHYS.suspBodyFreq;
+        const refM = PHYS.suspRefLoadKg / KG;
+        const k = refM * Math.pow(2 * Math.PI * fBody, 2);              // rigidez (unidades do jogo)
+        const c = 2 * p.damp * PHYS.suspDamp * Math.sqrt(k * refM);      // amortecimento
+        const mEff = 1 / (1 / mc + 1 / mw);
+        let hz = Math.sqrt(k / mEff) / (2 * Math.PI);
+        hz = Math.min(PHYS.suspMaxHz, hz);
+        const kk = mEff * Math.pow(2 * Math.PI * hz, 2);
+        wh.suspK = kk; wh.suspC = c; wh.loadKg = loadKg;
+        wh.joint.setSpringFrequencyHz(hz);
+        wh.joint.setSpringDampingRatio(Math.min(PHYS.suspMaxDampRatio, c / (2 * Math.sqrt(kk * mEff))));
+      }
+    }
+
+    // batentes: a suspensão não passa do curso; quando chega no fim, a borracha segura
+    _bumpStops() {
+      const ch = this.chassis;
+      for (const wh of this.liveWheels) {
+        const j = wh.joint;
+        const t = j.getJointTranslation();
+        wh.suspT = t;
+        let over = 0;
+        if (t > PHYS.suspTravelUp) over = t - PHYS.suspTravelUp;
+        else if (t < -PHYS.suspTravelDown) over = t + PHYS.suspTravelDown;
+        wh.bottomed = over > 0.005;
+        if (!over) continue;
+        const axis = ch.getWorldVector(Vec2(0, 1));
+        const wp = wh.body.getPosition();
+        const vRel = Vec2.sub(wh.body.getLinearVelocity(), ch.getLinearVelocityFromWorldPoint(wp));
+        const vAx = vRel.x * axis.x + vRel.y * axis.y;
+        // rigidez limitada pelo passo da simulação (60 por segundo) para não tremer
+        const mEff = 1 / (1 / ch.getMass() + 1 / wh.body.getMass()), dt = 1 / 60;
+        const k = Math.min((wh.suspK || 1) * PHYS.bumpStopK, 0.5 * mEff / (dt * dt));
+        const c = Math.min(PHYS.bumpStopDamp * 2 * Math.sqrt(k * mEff), 0.8 * mEff / dt);
+        const f = -(k * over) - c * vAx * (Math.sign(vAx) === Math.sign(over) ? 1 : 0.2);
+        const F = Vec2(axis.x * f, axis.y * f);
+        wh.body.applyForce(F, wp, true);
+        ch.applyForce(Vec2(-F.x, -F.y), wp, true);
+      }
+    }
+
+    // velocidade das rodas -> marcha, giro do motor e multiplicação de torque
+    static gearbox(frac) {
+      const G = PHYS.gears;
+      let i = 0;
+      while (i < G.length - 1 && frac > G[i][0]) i++;
+      const lo = i ? G[i - 1][0] : 0, hi = G[i][0];
+      const u = Math.max(0, (frac - lo) / (hi - lo));
+      const rpm = i === 0 ? Math.max(0.15, u) : PHYS.gearRpmLow + (1 - PHYS.gearRpmLow) * u;
+      return { gear: i + 1, rpm, mult: G[i][1] * Race.torqueAt(frac > 1 ? frac : rpm) };
+    }
+
+    // giro do motor (0..1+ do giro máximo) -> fração do torque
+    static torqueAt(frac) {
+      const c = PHYS.torqueCurve;
+      if (frac <= c[0][0]) return c[0][1];
+      for (let i = 1; i < c.length; i++) {
+        if (frac <= c[i][0]) { const a = c[i - 1], b = c[i]; return a[1] + (b[1] - a[1]) * (frac - a[0]) / (b[0] - a[0]); }
+      }
+      return 0;
+    }
+
+    // piso embaixo de um ponto
+    surfaceAt(x) {
+      for (const z of this.zones) if (z.type === 'lama' && !z.dead && x >= z.x0 && x <= z.x1) return 'lama';
+      return this.level.surfaceAt ? this.level.surfaceAt(x) : 'terra';
     }
 
     // massa total presa ao carro e peças que ainda funcionam
@@ -426,6 +561,7 @@
       this.engines = this.blocks.filter(b => b.alive && b.attached && b.cat === 'motor');
       this.pilot = this.blocks.find(b => b.cat === 'piloto');
       this.liveWheels = this.wheels.filter(w => w.alive && w.attached);
+      if (this.liveWheels.length && this.chassis && PHYS.realSuspension) this._setupSuspension();
       // acessórios que continuam presos e inteiros
       const ab = { jump: 0, thrust: 0, fuel: 0, lift: 0, fuelExtra: 0, stab: 0, magnet: 0, boost: 0, airbag: 0 };
       for (const b of this.blocks) {
@@ -565,7 +701,10 @@
     // ---------- zonas no chão ----------
     _zones(dt) {
       const lv = this.level, ch = this.chassis;
-      for (const wh of this.liveWheels) wh.zoneGrip = 1;
+      for (const wh of this.liveWheels) {
+        wh.surface = this.surfaceAt(wh.body.getPosition().x);
+        wh.zoneGrip = PHYS.surfaces[wh.surface].grip;
+      }
       for (const z of this.zones) {
         if (z.dead) continue;
         z.cd = Math.max(0, z.cd - dt);
@@ -783,14 +922,38 @@
 
       const running = this.state === 'running';
       const gas = running && this.input.gas, brake = running && this.input.brake;
+      // giro: média da rotação das rodas em relação ao giro máximo do motor
+      let wsum = 0;
+      for (const wh of this.liveWheels) wsum += Math.abs(wh.body.getAngularVelocity() - ch.getAngularVelocity());
+      const frac = maxW > 0 ? wsum / this.liveWheels.length / maxW : 0;
+      this.rpmFrac = this.rpmFrac === undefined ? frac : this.rpmFrac + (frac - this.rpmFrac) * Math.min(1, dt * 12);
+      const gb = Race.gearbox(frac);
+      const curve = gb.mult;
+      this.gear = gb.gear; this.engineRpm = gb.rpm; // para o som e o painel
       for (const wh of this.liveWheels) {
         const j = wh.joint;
-        if (gas) { j.setMotorSpeed(-maxW); j.setMaxMotorTorque(torque); }
+        if (gas) { j.setMotorSpeed(-maxW); j.setMaxMotorTorque(torque * (frac > 1 ? Math.max(curve, PHYS.overRevBrake) : curve)); }
         else if (brake) {
           if (vx > 0.6) { j.setMotorSpeed(0); j.setMaxMotorTorque(torque * TUNE.brakeFactor); }
           else { j.setMotorSpeed(maxW * TUNE.reverseFactor); j.setMaxMotorTorque(torque * 0.8); }
-        } else { j.setMotorSpeed(0); j.setMaxMotorTorque(torque * 0.04); }
+        } else { j.setMotorSpeed(0); j.setMaxMotorTorque(torque * PHYS.engineBrake); }
       }
+      // resistência ao rolamento (depende do piso) e arrasto do ar (cresce com o quadrado da velocidade)
+      const v = ch.getLinearVelocity();
+      const M = this.totalMass;
+      if (onGround) {
+        let roll = 0;
+        for (const wh of this.liveWheels) if (wh.touching) roll += PHYS.surfaces[wh.surface || 'terra'].roll;
+        roll /= Math.max(1, onGround);
+        const fr = roll * M * -this.grav * Math.tanh(v.x / 0.6);
+        ch.applyForceToCenter(Vec2(-fr, 0), true);
+      }
+      const sp = Math.hypot(v.x, v.y);
+      if (sp > 0.5 && this.airRho > 0) {
+        const fd = 0.5 * this.airRho * PHYS.dragCd * this.frontArea * sp * sp / KG; // N -> unidades do jogo
+        ch.applyForceToCenter(Vec2(-v.x / sp * fd, -v.y / sp * fd), true);
+      }
+      this._bumpStops();
       // ajuda leve contra empinar demais (o peso das peças continua mandando)
       const ang = Math.atan2(Math.sin(ch.getAngle()), Math.cos(ch.getAngle()));
       if (onGround && Math.abs(ang) > TUNE.wheelieAngle) {
@@ -886,4 +1049,26 @@
 
   GR.Race = Race;
   GR.TUNE = TUNE;
+  GR.PHYS = PHYS;
+
+  // Estimativa para a garagem: quanto peso vai em cada eixo e quanto a suspensão afunda parada.
+  GR.suspensionEstimate = function (car, st) {
+    const ws = [];
+    for (let r = 0; r < car.rows; r++) for (let c = 0; c < car.cols; c++) {
+      const cp = GR.cellPart(car.cells[r][c]);
+      if (cp && cp.cat === 'rodas') ws.push({ x: GR.cellPos(car, c, r).x, p: cp.part });
+    }
+    if (!ws.length || !st.mass) return null;
+    const xmin = Math.min(...ws.map(w => w.x)), xmax = Math.max(...ws.map(w => w.x)), span = xmax - xmin;
+    const t = span > 0.1 ? Math.max(0, Math.min(1, (st.com.x - xmin) / span)) : 0.5;
+    const n = ws.length, refM = PHYS.suspRefLoadKg / KG;
+    let sag = 0;
+    for (const w of ws) {
+      const near = span > 0.1 ? (w.x - xmin) / span : 0.5;
+      const share = n >= 2 && span > 0.1 ? (near * t + (1 - near) * (1 - t)) / (n / 2) : 1 / n;
+      const k = refM * Math.pow(2 * Math.PI * w.p.susp * PHYS.suspBodyFreq, 2);
+      sag = Math.max(sag, st.mass * share * -TUNE.gravity / k);
+    }
+    return { front: Math.round(t * 100), rear: Math.round((1 - t) * 100), sagCm: Math.round(Math.min(sag, PHYS.suspTravelUp) * 100), bottom: sag > PHYS.suspTravelUp };
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

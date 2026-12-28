@@ -217,8 +217,23 @@
       cx += 18 + rng() * 22;
     }
 
+    // piso: trechos de asfalto (estrada velha) no meio da terra. Usa outro sorteio
+    // para não mudar o lugar dos obstáculos das fases.
+    const roads = [];
+    const ASFALTO_TODO = { cidade: 1 }, SEM_ASFALTO = { lua: 1, marte: 1, abismo: 1, pantanal: 1, floresta: 1 };
+    if (ASFALTO_TODO[def.scene]) roads.push({ x0: START_X, x1: endX });
+    else if (!SEM_ASFALTO[def.scene]) {
+      const rr = mulberry32(def.seed * 131 + 7);
+      const n = 2 + Math.floor(rr() * 3) + ({ favela: 3, usina: 3, ferrovelho: 1, desmanche: 1 }[def.scene] || 0);
+      for (let i = 0; i < n; i++) {
+        const len = 25 + rr() * 60, x0 = (i === 0 ? -20 : 30 + rr() * (L - 60));
+        if (!roads.some(r => x0 < r.x1 + 15 && x0 + len > r.x0 - 15)) roads.push({ x0, x1: Math.min(endX, x0 + len) });
+      }
+    }
+    function surfaceAt(xx) { for (const r of roads) if (xx >= r.x0 && xx <= r.x1) return 'asfalto'; return 'terra'; }
+
     return {
-      def, pts, heightAt, slopeAt, obstacles, air, coins, tunnels, ceilAt, winds, wall,
+      def, pts, heightAt, roads, surfaceAt, slopeAt, obstacles, air, coins, tunnels, ceilAt, winds, wall,
       startX: 0, finishX: L, endX,
       minY: Math.min(...pts.map(p => p.y)),
       maxY: Math.max(...pts.map(p => p.y))

@@ -178,6 +178,8 @@
       ['Peso', st.kg + ' kg'], ['Potência', Math.round(st.power) + ' cv'], ['Vel. máx', st.topSpeedKmh + ' km/h'],
       ['Força/peso', st.mass ? (st.power / st.kg * 100).toFixed(1) : '0'], ['Proteção', Math.round(st.prot * 100) + '%'], ['Resistência', st.totalHp + ' HP']
     ];
+    const su = GR.suspensionEstimate && GR.suspensionEstimate(car, st);
+    if (su) items.push(['Peso nas rodas', 'frente ' + su.front + '% · trás ' + su.rear + '%'], ['Suspensão', su.bottom ? 'no batente!' : 'afunda ' + su.sagCm + ' cm']);
     const msgs = v.erros.map(e => `<div class="err">✖ ${e}</div>`).concat(balanceTips(car, st).map(t => `<div class="tip">${t}</div>`));
     if (v.ok && !msgs.length) msgs.push('<div class="ok">✔ Carro pronto pra correr!</div>');
     $('#carInfo').innerHTML = `<div class="ci-stats">${items.map(i => `<span>${i[0]} <b>${i[1]}</b></span>`).join('')}</div>${msgs.join('')}`;
