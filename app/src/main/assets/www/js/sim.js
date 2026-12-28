@@ -41,6 +41,39 @@
     dragCd: 0.8,            // coeficiente de arrasto de uma gambiarra quadrada
     trackWidth: 1.4         // largura assumida do carro (m) para a área frontal
   };
+  // --- gambiarras: peças improvisadas vibram, soltam faísca, afrouxam e caem ---
+  const GAMB = {
+    // quanto cada tipo de peça é improvisado (0 = bem preso, 1 = pura gambiarra)
+    styles: {
+      wood: 0.7, foam: 0.9, cardboard: 1, bamboo: 0.8, metal: 0.35, brick: 0.6, mesh: 0.6, tank: 0.5, mattress: 0.9,
+      pipe: 0.75, appliance: 0.85, concrete: 0.4, plate: 0.3, tires: 0.7, brace: 0.4, rubber: 0.5, armor: 0.15, carbon: 0.1,
+      glass: 0.5,
+      blender: 0.95, hamster: 1, pedal: 0.9, mower: 0.75, steam: 0.7, outboard: 0.6, moto: 0.5, boxer: 0.4, radial: 0.35,
+      inline6: 0.3, diesel: 0.3, v8: 0.25, electric: 0.3, jet: 0.3,
+      mola: 0.7, rojao: 0.9, foguete: 0.6, asa: 0.75, tanque: 0.6, lastro: 0.3, giro: 0.4, ima: 0.5, compressor: 0.5, airbag: 0.4
+    },
+    wheel: 0.75,           // rodas (o eixo improvisado)
+    priceTight: 20000,     // peça cara é mais bem presa: até 60% menos gambiarra
+    metal: ['metal', 'tank', 'pipe', 'appliance', 'plate', 'brace', 'armor', 'mesh', 'blender', 'mower', 'boxer', 'inline6', 'v8',
+      'jet', 'electric', 'moto', 'outboard', 'diesel', 'radial', 'steam', 'foguete', 'tanque', 'lastro', 'giro', 'ima', 'compressor'],
+    impactThr: 1.8,        // velocidade de impacto (dv) a partir da qual a peça afrouxa
+    impactLoosen: 0.045,   // quanto afrouxa por unidade de dv acima do limite
+    shakeThr: 4.5,         // pancada forte: todas as peças do carro afrouxam um pouco
+    shakeLoosen: 0.012,
+    vibLoosen: 0.005,      // afrouxa por segundo com o motor no giro máximo (peça 100% gambiarra)
+    fallImpact: 3.2,       // pancada que derruba uma peça totalmente frouxa (meio frouxa precisa de 1,5x)
+    fallMinLoose: 0.5,     // peça com menos que isso de folga nunca cai
+    vibMaxLoose: 0.6,      // só a vibração afrouxa até aqui; daí pra frente só pancada
+    looseWarn: 0.75,       // a partir daqui aparece "FROUXO!"
+    sparkSpeed: 3,         // m/s raspando para soltar faísca (peças de metal)
+    sparkEvery: 0.07       // intervalo mínimo entre faíscas de uma mesma peça (s)
+  };
+  function gambOf(cat, part) {
+    if (cat === 'piloto') return 0; // o banco do piloto é aparafusado de verdade
+    const base = cat === 'rodas' ? GAMB.wheel : (GAMB.styles[part.style] !== undefined ? GAMB.styles[part.style] : 0.5);
+    return base * (1 - 0.6 * Math.min(1, (part.price || 0) / GAMB.priceTight));
+  }
+
   // densidade do ar por cenário
   const AIR = { lua: 0, marte: 0.02 };
 
@@ -431,7 +464,8 @@
         const pos = GR.cellPos(car, c, r);
         const blk = { c, r, cat: cp.cat, part: cp.part, code: car.cells[r][c], x: pos.x, y: pos.y,
           hp: cp.part.hp, maxHp: cp.part.hp, alive: true, attached: true,
-          prot: Math.min(0.6, (cp.part.prot || 0) + d.prot) };
+          prot: Math.min(0.6, (cp.part.prot || 0) + d.prot),
+          gamb: gambOf(cp.cat, cp.part), loose: 0, metal: GAMB.metal.indexOf(cp.part.style) >= 0 || cp.cat === 'motor', sparkT: 0 };
         blk.fixture = chassis.createFixture(pl.Box(hs, hs, Vec2(pos.x, pos.y), 0), {
           density: cp.part.mass / (CELL * CELL), friction: 0.5, filterGroupIndex: -1, userData: { kind: 'car', block: blk }
         });
@@ -445,7 +479,8 @@
         const body = w.createBody({ type: 'dynamic', position: wpos, angularDamping: 0.4 });
         const wh = { c, r, cat: 'rodas', part: p, x: pos.x, y: pos.y, radius: p.radius, body,
           hp: p.hp, maxHp: p.hp, alive: true, attached: true, touching: false,
-          prot: Math.min(0.6, (p.prot || 0) + d.prot), grip: p.grip * (1 + d.grip) };
+          prot: Math.min(0.6, (p.prot || 0) + d.prot), grip: p.grip * (1 + d.grip),
+          gamb: gambOf('rodas', p), loose: 0 };
         wh.fixture = body.createFixture(pl.Circle(p.radius), {
           density: p.mass / (Math.PI * p.radius * p.radius), friction: wh.grip, restitution: 0.05,
           filterGroupIndex: -1, userData: { kind: 'car', block: wh }
@@ -630,6 +665,15 @@
           if (!ob || od > ob.d) self._obsHits.set(other, { d: od, fix: carFix === fa ? fb : fa });
         }
         if (other.kind === 'debris') return;
+        // faísca: peça de metal (não a roda) raspando no chão ou num obstáculo
+        if (blk.cat !== 'rodas' && blk.metal && self.t - blk.sparkT > GAMB.sparkEvery) {
+          const wm0 = contact.getWorldManifold(null);
+          const p0 = wm0 && wm0.points && wm0.points[0];
+          if (p0) {
+            const vb = carFix.getBody().getLinearVelocityFromWorldPoint(p0);
+            if (Math.hypot(vb.x, vb.y) > GAMB.sparkSpeed) { blk.sparkT = self.t; self.events.push({ type: 'spark', x: p0.x, y: p0.y, n: 4 }); }
+          }
+        }
         const mass = blk.cat === 'rodas' ? blk.body.getMass() * 3 : self.totalMass;
         const dv = imp / mass;
         const prev = self._hits.get(blk);
@@ -651,6 +695,92 @@
 
     setInput(gas, brake, jump, turbo) {
       this.input.gas = gas; this.input.brake = brake; this.input.jump = !!jump; this.input.turbo = !!turbo;
+    }
+
+    // ---------- gambiarras: afrouxar, vibrar e cair ----------
+    _gambiarras(dt, gas) {
+      if (this.state !== 'running') return;
+      let dvMax = 0;
+      for (const [blk, h] of this._hits) {
+        if (!blk.alive || !blk.attached || !blk.gamb) continue;
+        const dv = h.dv * (h.mult || 1);
+        if (blk.cat !== 'rodas') dvMax = Math.max(dvMax, dv);
+        // pancada afrouxa a peça que bateu (rodas aguentam mais)
+        const thr = blk.cat === 'rodas' ? GAMB.impactThr * 2.5 : GAMB.impactThr;
+        if (dv > thr) this._loosen(blk, (dv - thr) * GAMB.impactLoosen * blk.gamb);
+        // peça já frouxa + pancada forte = cai
+        if (blk.loose >= GAMB.fallMinLoose && dv > GAMB.fallImpact * (2 - blk.loose) * (blk.cat === 'rodas' ? 1.4 : 1)) this._dropPart(blk);
+      }
+      const all = this._allParts || (this._allParts = this.blocks.concat(this.wheels));
+      // pancada forte sacode o carro inteiro
+      if (dvMax > GAMB.shakeThr) {
+        for (const b of all) {
+          if (!b.alive || !b.attached || !b.gamb) continue;
+          this._loosen(b, (dvMax - GAMB.shakeThr) * GAMB.shakeLoosen * b.gamb);
+          if (b.loose >= GAMB.fallMinLoose && dvMax > GAMB.fallImpact * 1.3 * (2 - b.loose) && b.cat !== 'rodas') this._dropPart(b);
+        }
+      }
+      // vibração do motor: quanto mais giro, mais tudo chacoalha
+      const rpm = gas ? Math.min(1.2, this.engineRpm || 0) : 0.15;
+      const vibr = this.engines.length ? rpm : 0;
+      for (const b of all) {
+        if (!b.alive || !b.attached || !b.gamb) { b.vib = 0; continue; }
+        if (gas && b.loose < GAMB.vibMaxLoose) this._loosen(b, GAMB.vibLoosen * b.gamb * vibr * vibr * dt);
+        // amplitude do tremor para o desenho (0..1)
+        b.vib = Math.min(1, b.gamb * 0.25 + b.loose * 0.8) * (0.3 + 0.7 * vibr);
+        // peça de metal frouxa batendo: faísca de vez em quando
+        if (b.metal && b.loose > 0.5 && gas && Math.random() < b.loose * vibr * dt * 3) {
+          const wp = this.chassis.getWorldPoint(Vec2(b.x, b.y - GR.CELL / 2));
+          this.events.push({ type: 'spark', x: wp.x, y: wp.y, n: 2 });
+        }
+      }
+    }
+
+    _loosen(b, amount) {
+      if (amount <= 0) return;
+      const antes = b.loose;
+      b.loose = Math.min(1, b.loose + amount);
+      if (antes < GAMB.looseWarn && b.loose >= GAMB.looseWarn) {
+        const wp = b.cat === 'rodas' ? b.body.getPosition() : this.chassis.getWorldPoint(Vec2(b.x, b.y));
+        this.events.push({ type: 'loose', part: b.cat, label: LABEL[b.cat], x: wp.x, y: wp.y });
+      }
+    }
+
+    // a peça frouxa cai inteira (não quebra): vira pedaço solto na pista
+    _dropPart(b) {
+      if (!b.alive || !b.attached || b.cat === 'piloto') return;
+      // o último motor e as duas últimas rodas ficam: cair não pode acabar a corrida sozinho
+      if (b.cat === 'motor' && this.engines.length <= 1) return;
+      if (b.cat === 'rodas' && this.liveWheels.length <= 2) return;
+      if (b.cat !== 'rodas') {
+        // só cai peça da ponta (presa por no máximo 2 vizinhas); as do meio ficam travadas
+        const viz = this.blocks.filter(o => o !== b && o.alive && o.attached && Math.abs(o.c - b.c) + Math.abs(o.r - b.r) === 1).length;
+        if (viz > 2) return;
+      }
+      const ch = this.chassis;
+      const wp = b.cat === 'rodas' ? b.body.getPosition() : ch.getWorldPoint(Vec2(b.x, b.y));
+      this.events.push({ type: 'fell', part: b.cat, label: LABEL[b.cat], x: wp.x, y: wp.y });
+      if (b.cat === 'rodas') {
+        if (b.joint) { this.world.destroyJoint(b.joint); b.joint = null; }
+        b.attached = false;
+        b.fixture.setUserData({ kind: 'debris' });
+        const v = b.body.getLinearVelocity();
+        b.body.setLinearVelocity(Vec2(v.x * 0.8, v.y + 2));
+      } else {
+        const body = this.world.createBody({ type: 'dynamic', position: ch.getPosition(), angle: ch.getAngle(),
+          linearVelocity: ch.getLinearVelocity(), angularVelocity: ch.getAngularVelocity() + (Math.random() - 0.5) * 6 });
+        ch.destroyFixture(b.fixture);
+        const hs = GR.CELL / 2 * 0.98;
+        b.fixture = body.createFixture(pl.Box(hs, hs, Vec2(b.x, b.y), 0), {
+          density: b.part.mass / (GR.CELL * GR.CELL), friction: 0.5, userData: { kind: 'debris' }
+        });
+        b.attached = false;
+        body.applyLinearImpulse(Vec2(-0.5 * body.getMass(), 2 * body.getMass()), body.getWorldPoint(Vec2(b.x, b.y)), true);
+        this.debris.push({ body, blocks: [b] });
+        this._detachLoose();
+      }
+      this._recount();
+      this._checkAlive();
     }
 
     // ---------- explosões ----------
@@ -990,6 +1120,7 @@
         blk.lastHit = { t: this.t, dv: h.dv };
         this.damage(blk, (eff - thr) * TUNE.dmgK[blk.cat] * h.mult, h.x, h.y, h.other, h.mult >= 1.8);
       }
+      this._gambiarras(dt, gas);
       this._processAir();
       // obstáculos levando pancada
       for (const [ud, h] of this._obsHits) {
@@ -1050,6 +1181,8 @@
   GR.Race = Race;
   GR.TUNE = TUNE;
   GR.PHYS = PHYS;
+  GR.GAMB = GAMB;
+  GR.gambOf = gambOf;
 
   // Estimativa para a garagem: quanto peso vai em cada eixo e quanto a suspensão afunda parada.
   GR.suspensionEstimate = function (car, st) {

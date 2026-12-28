@@ -179,6 +179,11 @@
       ['Força/peso', st.mass ? (st.power / st.kg * 100).toFixed(1) : '0'], ['Proteção', Math.round(st.prot * 100) + '%'], ['Resistência', st.totalHp + ' HP']
     ];
     const su = GR.suspensionEstimate && GR.suspensionEstimate(car, st);
+    {
+      let gs = 0, gn = 0;
+      for (const row of car.cells) for (const code of row) { const cp = GR.cellPart(code); if (cp && GR.gambOf) { gs += GR.gambOf(cp.cat, cp.part); gn++; } }
+      if (gn) items.push(['Firmeza', Math.round((1 - gs / gn) * 100) + '%']);
+    }
     if (su) items.push(['Peso nas rodas', 'frente ' + su.front + '% · trás ' + su.rear + '%'], ['Suspensão', su.bottom ? 'no batente!' : 'afunda ' + su.sagCm + ' cm']);
     const msgs = v.erros.map(e => `<div class="err">✖ ${e}</div>`).concat(balanceTips(car, st).map(t => `<div class="tip">${t}</div>`));
     if (v.ok && !msgs.length) msgs.push('<div class="ok">✔ Carro pronto pra correr!</div>');
@@ -554,6 +559,10 @@
       else if (pil && pil.hp / pil.maxHp < 0.35) setWarn('PILOTO EM PERIGO!');
       else if (race.engines.some(e => e.hp / e.maxHp < 0.25)) setWarn('MOTOR FUMEGANDO!');
       else if (integ < 0.3) setWarn('CARRO SE DESMANCHANDO!');
+      else if (race.blocks.some(b => b.alive && b.attached && b.loose > 0.9)) {
+        const b = race.blocks.find(b => b.alive && b.attached && b.loose > 0.9);
+        setWarn('PEÇA SOLTANDO: ' + ({ estrutura: 'ESTRUTURA', motor: 'MOTOR', vidro: 'VIDRO', acessorios: 'ACESSÓRIO' }[b.cat] || 'PEÇA') + '!');
+      }
       else setWarn('');
     } else setWarn('');
   }
@@ -704,6 +713,7 @@
           else if (e.type === 'smash') GR.Audio.smash(e.obstacle);
           else if (e.type === 'explode') { GR.Audio.boom(); if (navigator.vibrate) navigator.vibrate(150); }
           else if (e.type === 'fire') GR.Audio.fire();
+          else if (e.type === 'fell') { GR.Audio.smash('tambor'); if (navigator.vibrate) navigator.vibrate(60); }
           else if (e.type === 'zap') { GR.Audio.zap(); if (navigator.vibrate) navigator.vibrate([40, 30, 40]); }
           else if (e.type === 'feathers') GR.Audio.crash(0.6);
           else if (e.type === 'bounce') GR.Audio.boing();

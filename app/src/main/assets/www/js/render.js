@@ -51,7 +51,18 @@
     for (const b of blocks) {
       if (!b.alive || (onlyAttached !== undefined && b.attached !== onlyAttached)) continue;
       const img = P.blockSprite(b.code, design, b.c, b.r, hpStage(b));
-      ctx.drawImage(img, Math.round(b.x * PPM) - 6, Math.round(-b.y * PPM) - 6);
+      // peça improvisada treme (mais quando está frouxa e o motor está no giro)
+      let jx = 0, jy = 0;
+      if (onlyAttached && b.vib > 0.05) {
+        const a = b.vib * 1.6;
+        jx = Math.round((Math.random() - 0.5) * 2 * a); jy = Math.round((Math.random() - 0.5) * 2 * a);
+      }
+      ctx.drawImage(img, Math.round(b.x * PPM) - 6 + jx, Math.round(-b.y * PPM) - 6 + jy);
+      // parafuso frouxo: um pixel piscando no canto
+      if (onlyAttached && b.loose > 0.5 && Math.floor(performance.now() / 180 + b.c) % 2) {
+        ctx.fillStyle = b.loose > 0.9 ? '#ff3b30' : '#ffd200';
+        ctx.fillRect(Math.round(b.x * PPM) + 4 + jx, Math.round(-b.y * PPM) - 6 + jy, 2, 2);
+      }
     }
   }
 
@@ -141,6 +152,14 @@
           this.rings = (this.rings || []).concat([{ x: e.x, y: e.y, r: 0, max: e.radius, life: 0.35 }]);
           this.popup(e.x, e.y + 1.5, 'BUUM!', '#ffd200');
           this.shake = 0.9;
+        } else if (e.type === 'spark') {
+          this.emit(e.x, e.y, e.n || 3, { color: ['#ffffff', '#ffe066', '#ffb020'], speed: 4, angle: Math.PI * 0.8, spread: 1.2, life: 0.25, size: 1, g: -14 });
+        } else if (e.type === 'loose') {
+          this.popup(e.x, e.y + 0.8, e.label.toUpperCase() + ' FROUXO!', '#ffd200');
+        } else if (e.type === 'fell') {
+          this.popup(e.x, e.y + 1, 'CAIU: ' + e.label.toUpperCase() + '!', '#ff7a1a');
+          this.emit(e.x, e.y, 10, { color: ['#ffe066', '#ffffff', '#8a8a8a'], speed: 4, life: 0.4, size: 1, g: -10 });
+          this.shake = Math.min(0.6, this.shake + 0.2);
         } else if (e.type === 'zap') {
           this.emit(e.x, e.y, 24, { color: ['#9fe3ff', '#ffffff', '#ffe066'], speed: 6, life: 0.35, g: 0 });
           this.popup(e.x, e.y + 1, 'CHOQUE! SEM TURBO', '#9fe3ff');
@@ -406,7 +425,9 @@
       for (const wh of race.wheels) {
         const bp = wh.body.getPosition();
         const img = P.wheelSprite(wh.part.id, wh.radius, wh.alive ? (wh.hp / wh.maxHp > 0.5 ? 0 : 1) : 2);
-        ctx.save(); ctx.translate(this.sx(bp.x), this.sy(bp.y)); ctx.rotate(-wh.body.getAngle());
+        // roda com eixo frouxo: bamboleia
+        const wb = wh.attached && wh.vib > 0.1 ? Math.round(Math.sin(race.t * 40 + wh.c) * wh.vib * 1.5) : 0;
+        ctx.save(); ctx.translate(this.sx(bp.x) + wb, this.sy(bp.y)); ctx.rotate(-wh.body.getAngle());
         ctx.drawImage(img, -img.width / 2, -img.height / 2);
         ctx.restore();
       }
