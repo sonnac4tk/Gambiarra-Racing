@@ -81,6 +81,50 @@
     }
   }
 
+  // ---------- efeitos (só visuais: não mexem na física nem nas regras) ----------
+  const FX = {
+    dustSlip: 0.6,        // patinagem mínima (m/s) para levantar poeira
+    dustPerSlip: 0.35,    // partículas por quadro por m/s de patinagem
+    dustRoll: 0.025,      // poeira leve só de rodar na terra (chance por m/s, por quadro)
+    dustMax: 3,           // máximo de partículas por roda por quadro
+    tireSmokeSlip: 2.5,   // no asfalto só sai fumaça de pneu acima desta patinagem
+    mudRate: 1.2,         // quanto a lama gruda por segundo (vezes a velocidade+patinagem)
+    mudReach: 1.3,        // até onde a lama espirra a partir da roda (m)
+    rainWash: 0.03,       // chuva lava a lama (por segundo)
+    exhIdle: 3,           // baforadas por segundo em marcha lenta
+    exhGas: 26,           // baforadas por segundo a mais no giro máximo
+    shakeMaxM: 0.32,      // deslocamento máximo da câmera (m) com tremor total
+    shakeDecay: 1.4,      // quanto o tremor diminui por segundo
+    landMin: 2.5,         // aterrissagem (variação de velocidade vertical, m/s) que já treme
+    landK: 0.06,          // tremor por m/s acima disso
+    hitK: 0.025           // tremor por ponto de dano
+  };
+  // fumaça por tipo de motor: [cor, tamanho, sobe]
+  const EXHAUST = {
+    diesel: ['rgba(45,45,45,0.75)', 3, 1.0], v8: ['rgba(70,70,70,0.65)', 2.5, 1.2], inline6: ['rgba(90,90,90,0.6)', 2, 1.2],
+    radial: ['rgba(70,70,70,0.65)', 2.5, 1.1], boxer: ['rgba(120,120,130,0.55)', 2, 1.3], steam: ['rgba(245,245,245,0.75)', 3.5, 2.2],
+    moto: ['rgba(170,180,200,0.55)', 1.5, 1.4], outboard: ['rgba(170,180,200,0.55)', 1.5, 1.4], mower: ['rgba(170,180,200,0.6)', 1.5, 1.4],
+    blender: ['rgba(200,200,210,0.4)', 1, 1.6]
+  };
+  const mudCache = {};
+  function mudSprite(level, seed) {
+    const key = level + '|' + seed;
+    if (mudCache[key]) return mudCache[key];
+    const g = P.canvas(12, 12);
+    let r = seed * 9301 + 49297;
+    const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+    const cols = ['#4a3520', '#5e4428', '#3a2814', '#6e5232'];
+    // a lama começa por baixo (onde a roda joga) e sobe conforme acumula
+    const n = 6 + level * 9;
+    for (let i = 0; i < n; i++) {
+      const x = Math.floor(rnd() * 12), y = 11 - Math.floor(Math.pow(rnd(), 1.4) * (3 + level * 2.5));
+      const w = 1 + Math.floor(rnd() * 3);
+      g.rect(x, y, w, 1 + (rnd() < 0.4 ? 1 : 0), cols[i % 4]);
+      if (rnd() < 0.3) g.px(x, y + 1 + Math.floor(rnd() * 2), cols[(i + 1) % 4]); // escorrido
+    }
+    return (mudCache[key] = g.cv);
+  }
+
   // ---------- luz e sombra ----------
   // posição do sol na tela (fração da largura/altura) e direção da luz (vetor PARA o sol, y para cima)
   const SUN = { x: 0.2, y: 0.17 };
@@ -123,6 +167,7 @@
     }
     reset(race) {
       this.particles = []; this.popups = [];
+      this.shake = 0; this._vy = undefined; this._bump = 0; this._bumpUsed = 0; this._gasWas = false; this._gearWas = 0; this._exAcc = 0;
       const p = race.chassis.getPosition();
       this.cam.x = p.x + 3; this.cam.y = p.y + 1;
       this._groundPat = null;
@@ -151,13 +196,13 @@
           if (e.fast && (!this._fastT || race.t - this._fastT > 1)) { this._fastT = race.t; this.popup(e.x, e.y + 1.4, 'ALTA VELOCIDADE!', '#ff5050'); }
           this.emit(e.x, e.y, Math.min(16, 4 + e.dmg), { color: ['#ffd35a', '#fff3b0', '#ff9a1a'], speed: 6, life: 0.35, g: -12 });
           if (e.part === 'vidro') this.emit(e.x, e.y, 8, { color: ['#bfefff', '#ffffff'], speed: 3, life: 0.7 });
-          this.shake = Math.min(0.5, this.shake + e.dmg * 0.012);
+          this.shake = Math.min(1, this.shake + e.dmg * FX.hitK);
         } else if (e.type === 'broken') {
           this.popup(e.x, e.y + 1, e.label + ' QUEBROU!', '#ff5050');
           const cols = { estrutura: ['#8a5a2a', '#5a5a5a', '#a0522d'], motor: ['#555', '#888', '#ffb020'], rodas: ['#222', '#555'], vidro: ['#bfefff', '#ffffff'], piloto: ['#2c5aa0', '#f2c12e'] }[e.part];
           this.emit(e.x, e.y, 18, { color: cols || '#888', speed: 5, life: 1.1, size: 2 });
           this.emit(e.x, e.y, 8, { color: 'rgba(90,90,90,0.7)', speed: 1.2, life: 1.2, size: 3, g: 1.5, grow: 2 });
-          this.shake = Math.min(0.6, this.shake + 0.2);
+          this.shake = Math.min(1, this.shake + 0.4);
         } else if (e.type === 'detach') {
           const p = race.chassis.getPosition();
           this.popup(p.x, p.y + 1.6, 'SOLTOU UM PEDACO!', '#ffd35a');
@@ -167,7 +212,7 @@
           this.emit(e.x, e.y, 10, { color: ['#ffd35a', '#ff7a1a'], speed: 4, life: 0.4 });
           this.emit(e.x, e.y, 8, { color: 'rgba(200,190,170,0.6)', speed: 1.5, life: 1.0, size: 3, g: 1, grow: 3 });
           this.popup(e.x, e.y + 1, 'QUEBROU!', '#ffffff');
-          this.shake = Math.min(0.6, this.shake + 0.25);
+          this.shake = Math.min(1, this.shake + 0.45);
         } else if (e.type === 'explode') {
           this.emit(e.x, e.y, 40, { color: ['#ffd200', '#ff8a00', '#ff3b00', '#ffffff'], speed: e.radius * 3, life: 0.5, size: 2, g: -2 });
           this.emit(e.x, e.y, 18, { color: ['rgba(60,50,45,0.8)', 'rgba(110,100,90,0.7)'], speed: e.radius, life: 1.6, size: 4, g: 1.5, grow: 4 });
@@ -182,11 +227,11 @@
         } else if (e.type === 'fell') {
           this.popup(e.x, e.y + 1, 'CAIU: ' + e.label.toUpperCase() + '!', '#ff7a1a');
           this.emit(e.x, e.y, 10, { color: ['#ffe066', '#ffffff', '#8a8a8a'], speed: 4, life: 0.4, size: 1, g: -10 });
-          this.shake = Math.min(0.6, this.shake + 0.2);
+          this.shake = Math.min(1, this.shake + 0.4);
         } else if (e.type === 'zap') {
           this.emit(e.x, e.y, 24, { color: ['#9fe3ff', '#ffffff', '#ffe066'], speed: 6, life: 0.35, g: 0 });
           this.popup(e.x, e.y + 1, 'CHOQUE! SEM TURBO', '#9fe3ff');
-          this.shake = Math.min(0.7, this.shake + 0.35);
+          this.shake = Math.min(1, this.shake + 0.5);
         } else if (e.type === 'fire') {
           this.emit(e.x, e.y, 10, { color: ['#ffd200', '#ffffff', 'rgba(120,120,120,0.7)'], speed: 3, life: 0.5, size: 2, g: 1 });
           this.popup(e.x, e.y + 1, 'FOGO!', '#ff7a1a');
@@ -195,7 +240,7 @@
         } else if (e.type === 'feathers') {
           this.emit(e.x, e.y, 18, { color: ['#1c1712', '#3a3330', '#5a5050'], speed: 3, life: 1.3, size: 2, g: -1.5 });
           this.popup(e.x, e.y + 0.8, 'URUBU!', '#ffffff');
-          this.shake = Math.min(0.5, this.shake + 0.2);
+          this.shake = Math.min(1, this.shake + 0.4);
         } else if (e.type === 'bounce') {
           this.emit(e.x, e.y + 0.3, 10, { color: ['#ffffff', '#e74c3c'], speed: 3, life: 0.4, angle: Math.PI / 2, spread: 1.6 });
           this.popup(e.x, e.y + 1.2, 'BOING!', '#ffffff');
@@ -224,9 +269,26 @@
       const ty = cp.y + 1 + Math.max(-2, Math.min(2, cv.y * 0.15));
       const k = 1 - Math.pow(0.02, dt);
       this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k;
-      this.shake = Math.max(0, this.shake - dt * 1.5);
-      this.camX = Math.round((this.cam.x + (Math.random() - 0.5) * this.shake * 0.3) * PPM) / PPM;
-      this.camY = Math.round((this.cam.y + (Math.random() - 0.5) * this.shake * 0.3) * PPM) / PPM;
+      // tremor da câmera: pancadas e aterrissagens somam "trauma"; o deslocamento é trauma² (suave no fraco, forte no forte)
+      if (this._vy !== undefined && dt > 0) {
+        // a suspensão espalha a pancada por vários quadros: soma a freada vertical numa janela curta
+        const dec = Math.exp(-dt * 6);
+        this._bump = (this._bump || 0) * dec + Math.max(0, cv.y - this._vy);
+        this._bumpUsed = (this._bumpUsed || 0) * dec;
+        const excess = Math.max(0, this._bump - FX.landMin), add = excess - this._bumpUsed;
+        if (add > 0.05) {
+          this.shake = Math.min(1, this.shake + add * FX.landK);
+          this._landDust = Math.min(1, (this._landDust || 0) + add * 0.12);
+          this._bumpUsed = excess;
+        }
+      }
+      this._vy = cv.y;
+      this.shake = Math.max(0, Math.min(1, this.shake) - dt * FX.shakeDecay * (0.4 + this.shake));
+      this._st = (this._st || 0) + dt;
+      const tr = this.shake * this.shake * FX.shakeMaxM, st = this._st;
+      const nx = Math.sin(st * 61) * 0.6 + Math.sin(st * 37.3 + 1.3) * 0.4, ny = Math.sin(st * 53.7 + 2.1) * 0.6 + Math.sin(st * 29.1) * 0.4;
+      this.camX = Math.round((this.cam.x + nx * tr) * PPM) / PPM;
+      this.camY = Math.round((this.cam.y + ny * tr) * PPM) / PPM;
       ctx.imageSmoothingEnabled = false;
 
       // fundo: 5 camadas de parallax (quanto mais perto, mais rápido anda e mais sobe/desce com a câmera)
@@ -520,6 +582,10 @@
       const p = ch.getPosition(), ang = ch.getAngle();
       ctx.save(); ctx.translate(this.sx(p.x), this.sy(p.y)); ctx.rotate(-ang);
       drawBlocks(ctx, race.blocks, d, true);
+      for (const b of race.blocks) { // lama grudada
+        if (!b.alive || !b.attached || !(b._mud > 0.08)) continue;
+        ctx.drawImage(mudSprite(Math.min(4, Math.ceil(b._mud * 4)), b.c * 7 + b.r * 13 + 3), Math.round(b.x * PPM) - 6, Math.round(-b.y * PPM) - 6);
+      }
       this._carLight(race, ang, this._sunny);
       // fogo do foguete / rojão
       if (race.turboOn) for (const b of race.blocks) {
@@ -548,6 +614,13 @@
         const wb = wh.attached && wh.vib > 0.1 ? Math.round(Math.sin(race.t * 40 + wh.c) * wh.vib * 1.5) : 0;
         ctx.save(); ctx.translate(this.sx(bp.x) + wb, this.sy(bp.y)); ctx.rotate(-wh.body.getAngle());
         ctx.drawImage(img, -img.width / 2, -img.height / 2);
+        if (wh._mud > 0.1) { // pneu enlameado: gira junto com a roda
+          ctx.globalAlpha = Math.min(0.85, wh._mud);
+          const R = Math.max(3, Math.round(wh.radius * PPM));
+          ctx.fillStyle = '#4a3520';
+          for (let k = 0; k < 10; k++) { const an = k * 0.63; ctx.fillRect(Math.round(Math.cos(an) * (R - 1.5)) - 1, Math.round(Math.sin(an) * (R - 1.5)) - 1, 2 + (k % 2), 2); }
+          ctx.globalAlpha = 1;
+        }
         ctx.restore();
         if (wh.alive) { const lt = wheelLight(wh.radius); ctx.drawImage(lt, this.sx(bp.x) + wb - (lt.width >> 1), this.sy(bp.y) - (lt.height >> 1)); }
       }
@@ -559,17 +632,89 @@
           this.emit(wp.x, wp.y, 1, { color: f < 0.25 ? 'rgba(30,30,30,0.8)' : 'rgba(90,90,90,0.6)', speed: 0.6, angle: Math.PI / 2, spread: 0.8, life: 1.4, size: 2, g: 1.2, grow: 2.5 });
         }
       }
-      if (gas && race.engines.length && Math.random() < 0.3) {
-        const e = race.engines.reduce((a, b) => (b.x < a.x ? b : a));
-        const wp = ch.getWorldPoint(planck.Vec2(e.x - 0.3, e.y));
-        this.emit(wp.x, wp.y, 1, { color: 'rgba(140,140,140,0.6)', speed: 1, angle: Math.PI + ang, spread: 0.6, life: 0.6, size: 2, g: 1.5, grow: 2 });
+      this._exhaust(race, gas, ang);
+      this._wheelFx(race);
+    }
+
+    // partícula com velocidade inicial própria (herda o movimento do carro)
+    _puff(x, y, vx, vy, o) {
+      this.particles.push({ x, y, vx, vy, life: o.life * (0.7 + Math.random() * 0.5), max: o.life, size: o.size, color: o.color, g: o.g, grow: o.grow || 0 });
+    }
+
+    // fumaça do escapamento: sai do motor mais atrás, no ritmo do giro; baforada ao pisar e ao trocar marcha
+    _exhaust(race, gas, ang) {
+      const dt = 1 / 60, ch = race.chassis;
+      if (!race.engines.length || race.state !== 'running' && race.state !== 'won') return;
+      const e = race.engines.reduce((a, b) => (b.x < a.x ? b : a));
+      const ex = EXHAUST[e.part.style];
+      if (!ex) return; // elétrico, pedal, hamster e turbina não soltam fumaça
+      const rpm = Math.min(1.2, race.engineRpm || 0);
+      let burst = 0;
+      if (gas && !this._gasWas) burst = 4;
+      if (race.gear && this._gearWas && race.gear !== this._gearWas) burst = 3;
+      this._gasWas = gas; this._gearWas = race.gear;
+      this._exAcc = (this._exAcc || 0) + dt * (FX.exhIdle + (gas ? FX.exhGas * rpm : 0));
+      let n = Math.floor(this._exAcc); this._exAcc -= n; n += burst;
+      if (!n) return;
+      const wp = ch.getWorldPoint(planck.Vec2(e.x - GR.CELL * 0.55, e.y - GR.CELL * 0.25)), v = ch.getLinearVelocity();
+      const bx = -Math.cos(ang), by = -Math.sin(ang); // para trás do carro
+      for (let i = 0; i < n; i++) {
+        const big = i >= n - burst;
+        const sp = 1 + Math.random() * 1.2 + (gas ? rpm : 0);
+        this._puff(wp.x, wp.y, v.x * 0.6 + bx * sp + (Math.random() - 0.5) * 0.5, v.y * 0.6 + by * sp + Math.random() * 0.4,
+          { color: big && e.part.style !== 'steam' ? 'rgba(35,35,35,0.8)' : ex[0], size: ex[1] * (big ? 1.4 : 1), life: big ? 1.1 : 0.7 + rpm * 0.3, g: ex[2], grow: ex[1] * 1.6 });
       }
-      // poeira das rodas
-      if (gas) for (const wh of race.liveWheels) {
-        if (!wh.touching || Math.random() > 0.3) continue;
-        const bp = wh.body.getPosition();
-        this.emit(bp.x - wh.radius * 0.6, bp.y - wh.radius * 0.8, 1, { color: P.shade(race.level.def.theme.ground, 0.35), speed: 1.6, angle: Math.PI * 0.85, spread: 0.6, life: 0.5, size: 2, g: -3, grow: 1.5 });
+    }
+
+    // rodas: poeira conforme a patinagem, fumaça de pneu no asfalto, lama espirrando e grudando
+    _wheelFx(race) {
+      const dt = 1 / 60, th = race.level.def.theme, ch = race.chassis;
+      const rain = race.level.def.scene === 'tempestade';
+      const dustCol = [P.shade(th.ground, 0.35), P.shade(th.top, 0.1), P.shade(th.ground, 0.15)];
+      const land = this._landDust || 0; this._landDust = 0;
+      for (const wh of race.liveWheels) {
+        if (!wh.touching) continue;
+        const bp = wh.body.getPosition(), v = wh.body.getLinearVelocity(), w = wh.body.getAngularVelocity();
+        const slip = v.x + w * wh.radius;           // <0: roda girando mais que o carro anda (arrancada); >0: travada
+        const as = Math.abs(slip), speed = Math.abs(v.x);
+        const surf = wh.surface || 'terra';
+        const zone = race.zones.find(z => !z.dead && bp.x >= z.x0 && bp.x <= z.x1 && (z.type === 'areia' || z.type === 'oleo'));
+        const gx = bp.x, gy = bp.y - wh.radius * 0.9;
+        const back = slip < 0 ? -1 : 1;            // a terra voa para trás quando a roda patina para frente
+        let n = 0;
+        if (surf === 'lama') {
+          n = Math.min(FX.dustMax, as * FX.dustPerSlip + speed * 0.12);
+          if (Math.random() < n % 1) n = Math.ceil(n); else n = Math.floor(n);
+          for (let i = 0; i < n; i++) this._puff(gx, gy + 0.1, back * (1.5 + as * 0.6) * Math.random() + v.x * 0.3, 1.5 + Math.random() * (2 + as * 0.5),
+            { color: ['#4a3520', '#5e4428', '#3a2814'][i % 3], size: 2, life: 0.7, g: -12 });
+          // lama gruda na lataria perto da roda (mais embaixo)
+          const amt = dt * FX.mudRate * (0.3 + speed * 0.15 + as * 0.25);
+          for (const b of race.blocks) {
+            if (!b.alive || !b.attached) continue;
+            const d = Math.hypot(b.x - wh.x, (b.y - wh.y) * 1.6);
+            if (d < FX.mudReach) b._mud = Math.min(1, (b._mud || 0) + amt * (1 - d / FX.mudReach));
+          }
+          wh._mud = Math.min(1, (wh._mud || 0) + amt * 2);
+          continue;
+        }
+        const sand = zone && zone.type === 'areia';
+        if (surf === 'asfalto' && !sand) {
+          if (as > FX.tireSmokeSlip && Math.random() < 0.6) // fumaça de pneu cantando
+            this._puff(gx, gy + 0.1, back * 0.8 + v.x * 0.2, 0.4 + Math.random() * 0.4, { color: 'rgba(225,225,225,0.55)', size: 2, life: 0.9, g: 0.8, grow: 3 });
+          continue;
+        }
+        n = as > FX.dustSlip ? (as - FX.dustSlip) * FX.dustPerSlip : 0;
+        if (Math.random() < speed * FX.dustRoll) n += 1;
+        n = Math.min(FX.dustMax, n + land * 6);
+        n = Math.random() < n % 1 ? Math.ceil(n) : Math.floor(n);
+        const col = sand ? ['#e8cc88', '#d8b870', '#f0dca0'] : dustCol;
+        for (let i = 0; i < n; i++) {
+          const heavy = i % 2 === 0; // metade pedrinha (cai rápido), metade poeira (fica no ar)
+          this._puff(gx, gy, back * (heavy ? 1 + as * 0.5 : 0.5 + as * 0.25) * (0.5 + Math.random()) + v.x * 0.25, heavy ? 1 + Math.random() * 2 : 0.3 + Math.random() * 0.7,
+            heavy ? { color: col[i % 3], size: 1, life: 0.5, g: -12 } : { color: col[i % 3], size: 2, life: 0.9, g: -0.5, grow: 2.5 });
+        }
       }
+      if (rain) for (const b of race.blocks) if (b._mud) b._mud = Math.max(0, b._mud - dt * FX.rainWash);
     }
 
     _obstacle(kind, body, theme, ud, d) {
