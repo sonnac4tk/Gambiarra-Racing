@@ -1,0 +1,9 @@
+{
+  "versionCode": 48,
+  "versionName": "1.0.48",
+  "apkUrl": "https://raw.githubusercontent.com/sonnac4tk/Gambiarra-Racing/main/gambiarra-racing.apk?v=48",
+  "webUrl": "https://raw.githubusercontent.com/sonnac4tk/Gambiarra-Racing/main/www.zip?v=48",
+  "webSha256": "45c12423c8acbfe160c04426677d5782d45e390e7851ff225f9c16832485a370",
+  "nativeHash": "f2389e7f5fe847e7",
+  "notes": "Visual 3D no jogo inteiro: corrida desenhada com Three.js em 2.5D sobre a mesma física"
+}
