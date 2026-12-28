@@ -9,6 +9,7 @@
 </head>
 <body>
   <canvas id="game" class="pixel"></canvas>
+  <canvas id="game3d" style="display:none"></canvas>
 
   <!-- MENU -->
   <section id="menu" class="screen active">
@@ -28,7 +29,7 @@
             <button class="btn small" id="soundBtn">Som</button>
             <button class="btn small" id="musicBtn">Música</button>
             <button class="btn small" id="helpBtn">Como jogar</button>
-            <a class="btn small" href="3d/index.html" style="text-decoration:none">3D</a>
+            <button class="btn small" id="gfxBtn">Visual</button>
           </div>
         </div>
       </div>
@@ -173,6 +174,9 @@
   <script src="js/sim.js"></script>
   <script src="js/pixel.js"></script>
   <script src="js/render.js"></script>
+  <script src="js/three.min.js"></script>
+  <script src="js/r3d-assets.js"></script>
+  <script src="js/render3d.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/save.js"></script>
   <script src="js/main.js"></script>

@@ -18,14 +18,28 @@
   };
 
   const canvas = $('#game');
-  const renderer = new GR.Renderer(canvas);
+  const renderer2d = new GR.Renderer(canvas);
+  let renderer3d = null, renderer = renderer2d;
+  // visual 3D (padrão) com volta automática para o pixel art se o aparelho não suportar
+  function pickRenderer() {
+    renderer = renderer2d;
+    if (save.gfx !== '2d' && GR.Renderer3D && GR.Renderer3D.supported()) {
+      try { if (!renderer3d) renderer3d = new GR.Renderer3D($('#game3d')); renderer = renderer3d; }
+      catch (e) { console.warn('3D indisponível', e); renderer3d = null; save.gfx = '2d'; }
+    }
+    return renderer;
+  }
+  function showCanvas(on) {
+    canvas.style.display = on && renderer === renderer2d ? 'block' : 'none';
+    if (renderer3d) renderer3d.setVisible(on && renderer === renderer3d);
+  }
 
   // ---------------- navegação ----------------
   function show(name, push = true) {
     if (push && state.screen !== name) state.history.push(state.screen);
     state.screen = name;
     $$('.screen').forEach(el => el.classList.toggle('active', el.id === name));
-    canvas.style.display = name === 'hud' ? 'block' : 'none';
+    showCanvas(name === 'hud');
     if (name === 'menu' || name === 'garage' || name === 'levels') GR.Audio.playMusic('musica_menu');
     if (name === 'garage') renderGarage();
     if (name === 'levels') renderLevels();
@@ -54,6 +68,12 @@
   $('#musicBtn').addEventListener('click', () => {
     save.music = save.music === false; GR.Save.save();
     GR.Audio.init(); GR.Audio.setMusic(save.music); GR.Audio.playMusic('musica_menu'); updateMusicBtn();
+  });
+  function updateGfxBtn() { $('#gfxBtn').textContent = save.gfx === '2d' ? '🎮 Visual: Pixel' : '🎮 Visual: 3D'; }
+  updateGfxBtn();
+  $('#gfxBtn').addEventListener('click', () => {
+    save.gfx = save.gfx === '2d' ? '3d' : '2d'; GR.Save.save(); GR.Audio.init(); GR.Audio.click(); updateGfxBtn();
+    toast(save.gfx === '2d' ? 'Visual em pixel art' : 'Visual 3D');
   });
   $('#helpBtn').addEventListener('click', () => $('#help').classList.add('active'));
   $('#helpClose').addEventListener('click', () => $('#help').classList.remove('active'));
@@ -499,14 +519,21 @@
   });
 
   // ---------------- corrida ----------------
+  GR._dbg = { start: (i) => startRace(i), race: () => state.race, renderer: () => renderer };
   function startRace(idx) {
     state.levelIdx = idx;
     state.race = new GR.Race(GR.LEVELS[idx], JSON.parse(JSON.stringify(save.car)));
     state.paused = false; state.endShown = false; state.endTimer = 0;
     $('#pause').classList.remove('active'); $('#result').classList.remove('active');
+    pickRenderer();
     show('hud');
-    renderer.resize();
-    renderer.reset(state.race);
+    try { renderer.resize(); renderer.reset(state.race); }
+    catch (e) { // falhou no 3D: segue a corrida em pixel art
+      console.warn('3D falhou, usando pixel art', e);
+      if (renderer === renderer2d) throw e;
+      save.gfx = '2d'; GR.Save.save(); updateGfxBtn(); renderer = renderer2d; showCanvas(true);
+      renderer.resize(); renderer.reset(state.race);
+    }
     GR.Audio.init(); GR.Audio.resume(); GR.Audio.startEngine();
     GR.Audio.raceMusic(GR.LEVELS[idx].id);
     $('#hudCoins').textContent = '0';
@@ -662,7 +689,7 @@
     if (e.code === 'Space') input.keyJump = false;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyT') input.keyTurbo = false;
   });
-  window.addEventListener('resize', () => { renderer.resize(); });
+  window.addEventListener('resize', () => { renderer2d.resize(); if (renderer3d) renderer3d.resize(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (state.screen === 'hud') pause(true); if (GR.Audio.ctx) GR.Audio.ctx.suspend(); }
     else if (GR.Audio.ctx) GR.Audio.ctx.resume();
@@ -684,6 +711,7 @@
   let acc = 0, last = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
+    if (GR._dbg.hold) return; // usado só nos testes automáticos
     let dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const t = now / 1000;
@@ -723,7 +751,13 @@
       }
     }
     if (steps === 5) acc = 0;
-    renderer.draw(race, dt);
+    try { renderer.draw(race, dt); }
+    catch (e) {
+      if (renderer === renderer2d) throw e;
+      console.warn('3D falhou, usando pixel art', e);
+      save.gfx = '2d'; GR.Save.save(); updateGfxBtn(); renderer = renderer2d; showCanvas(true);
+      renderer.resize(); renderer.reset(race);
+    }
     updateHud(race);
     if (race.state === 'running') {
       const w = race.liveWheels.length ? race.liveWheels[0].body.getAngularVelocity() : 0;

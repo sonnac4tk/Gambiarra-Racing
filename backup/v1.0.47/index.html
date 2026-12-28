@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1d22">
+  <title>Gambiarra Racing</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game" class="pixel"></canvas>
+
+  <!-- MENU -->
+  <section id="menu" class="screen active">
+    <canvas id="menuBg" class="menu-bg pixel"></canvas>
+    <div class="menu-wrap">
+      <div class="logo">
+        <div class="logo-top">GAMBIARRA</div>
+        <div class="logo-bottom">RACING</div>
+        <div class="tagline">Monte. Remende. Acelere.</div>
+      </div>
+      <div class="menu-side">
+        <canvas id="menuCar" class="menu-car pixel"></canvas>
+        <div class="menu-buttons">
+          <button class="btn big primary" data-go="levels">▶ JOGAR</button>
+          <button class="btn big" data-go="garage">🔧 GARAGEM</button>
+          <div class="menu-row">
+            <button class="btn small" id="soundBtn">Som</button>
+            <button class="btn small" id="musicBtn">Música</button>
+            <button class="btn small" id="helpBtn">Como jogar</button>
+            <a class="btn small" href="3d/index.html" style="text-decoration:none">3D</a>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="version" class="version"></div>
+  </section>
+
+  <!-- GARAGEM: modo MONTAR (grade grande) e modo LOJA (lista detalhada) -->
+  <section id="garage" class="screen">
+    <header class="topbar">
+      <button class="btn icon" data-go="back">←</button>
+      <div class="mode-toggle">
+        <button class="btn small" id="modeBuild">🔧 Montar</button>
+        <button class="btn small" id="modeShop">🛒 Loja</button>
+      </div>
+      <div class="topbar-space"></div>
+      <div class="coins"><span class="coin-ico"></span><span class="coin-val">0</span></div>
+    </header>
+    <div class="garage-body">
+      <div id="buildMode" class="build-mode">
+        <div class="build-main">
+          <div class="build-bar">
+            <div id="buildInfo" class="build-info"></div>
+            <button class="btn small" id="toolErase">🧽</button>
+            <button class="btn small" id="toolClear">🗑</button>
+            <button class="btn primary small go" id="goRace">▶ CORRER</button>
+          </div>
+          <div class="editor-wrap"><canvas id="editor" class="editor pixel"></canvas></div>
+        </div>
+        <div class="palette">
+          <div id="palTabs" class="pal-tabs"></div>
+          <div id="palItems" class="pal-items"></div>
+        </div>
+      </div>
+      <div id="shopMode" class="shop-mode">
+        <div class="garage-left">
+          <canvas id="shopCar" class="shop-car pixel"></canvas>
+          <div id="carInfo" class="car-info"></div>
+        </div>
+        <div class="garage-right">
+          <nav id="tabs" class="tabs"></nav>
+          <div id="partList" class="part-list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAPA DAS FASES -->
+  <section id="levels" class="screen">
+    <header class="topbar">
+      <button class="btn icon" data-go="back">←</button>
+      <button class="btn icon" id="mapPrev">◀</button>
+      <h2 id="mapTitle" class="map-title">Mapa</h2>
+      <button class="btn icon" id="mapNext">▶</button>
+      <div class="stars-total" id="starsTotal">★ 0</div>
+      <div class="coins"><span class="coin-ico"></span><span class="coin-val">0</span></div>
+    </header>
+    <div id="mapWrap" class="map-wrap"><canvas id="mapCv" class="map-cv pixel"></canvas></div>
+    <div id="lvPanel" class="lv-panel"></div>
+  </section>
+
+  <!-- HUD DA CORRIDA -->
+  <section id="hud" class="screen hud">
+    <div class="hud-top">
+      <div class="car-status">
+        <canvas id="miniCar" class="mini-car pixel"></canvas>
+        <div class="integ"><span>Carro</span><div class="hb"><i id="integBar"></i></div><b id="integTxt">100%</b></div>
+      </div>
+      <div class="progress">
+        <div class="progress-track"><div id="progFill" class="progress-fill"></div><div id="progCar" class="progress-car"></div></div>
+        <div id="progText" class="progress-text">0 m</div>
+      </div>
+      <div class="hud-right">
+        <div class="coins"><span class="coin-ico"></span><span id="hudCoins" class="coin-val">0</span></div>
+        <button class="btn icon" id="pauseBtn">❚❚</button>
+      </div>
+    </div>
+    <div id="warn" class="warn"></div>
+    <div class="pedals">
+      <div id="brakePedal" class="pedal brake"><span>FREIO<br><small>/ RÉ</small></span></div>
+      <div class="pedal-right">
+        <div class="act-btns">
+          <div id="jumpBtn" class="pedal act jump"><span>PULAR</span></div>
+          <div id="turboBtn" class="pedal act turbo"><span id="turboLbl">TURBO</span><div class="fuel"><i id="fuelBar"></i></div></div>
+        </div>
+        <div id="gasPedal" class="pedal gas"><span>ACELERA</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAUSA -->
+  <section id="pause" class="overlay">
+    <div class="panel">
+      <h2>Pausado</h2>
+      <button class="btn big primary" id="resumeBtn">Continuar</button>
+      <button class="btn big" id="restartBtn">Reiniciar</button>
+      <button class="btn big danger" id="quitBtn">Desistir</button>
+    </div>
+  </section>
+
+  <!-- RESULTADO -->
+  <section id="result" class="overlay">
+    <div class="panel">
+      <h2 id="resTitle">Chegou!</h2>
+      <p id="resReason" class="reason"></p>
+      <div id="resRows" class="res-rows"></div>
+      <div class="res-buttons">
+        <button class="btn" id="resGarage">🔧 Garagem</button>
+        <button class="btn" id="resRetry">↻ De novo</button>
+        <button class="btn primary" id="resNext">Próxima ▶</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- AJUDA -->
+  <section id="help" class="overlay">
+    <div class="panel help">
+      <h2>Como jogar</h2>
+      <ul>
+        <li><b>Monte o carro na Garagem</b>: escolha uma peça e toque nos quadradinhos da grade para colocá-la. Arraste para pintar vários de uma vez.</li>
+        <li>Todo carro precisa de <b>1 banco do piloto</b>, <b>pelo menos 1 motor</b> e <b>2 rodas</b>, tudo encostado um no outro.</li>
+        <li><b>Cada peça tem peso.</b> A marquinha <b>✚</b> amarela mostra o centro de gravidade: alto demais, o carro capota; muito na frente ou atrás, ele embica ou empina.</li>
+        <li><b>ACELERA</b> (direita) e <b>FREIO/RÉ</b> (esquerda). No ar, eles giram o carro.</li>
+        <li>Cada pancada <b>quebra um pouco</b> a peça que bateu. Peça quebrada <b>cai do carro</b>, e o que ficar solto vai junto!</li>
+        <li>Perdeu o <b>piloto</b>, <b>todos os motores</b> ou <b>todas as rodas</b>? Acabou. Capotou também.</li>
+        <li>Cada obstáculo age de um jeito: <b>lama, areia e óleo</b> freiam ou fazem patinar, <b>barris, botijões e minas explodem</b>, <b>pregos e arame</b> ferem, <b>trampolins</b> lançam. Eles ficam mais difíceis a cada fase.</li>
+        <li><b>Quanto mais rápido, maior o estrago:</b> o dano de cada batida cresce com a velocidade do impacto. Aparece "ALTA VELOCIDADE!" quando a pancada foi forte.</li>
+        <li><b>Perigos no céu</b> (a partir da fase 18): balões explosivos, fios de alta tensão (o choque desliga o turbo), urubus, vigas suspensas e drones bomba. Um aviso pisca na borda da tela quando tem algo lá em cima.</li>
+        <li><b>500 fases em 25 regiões</b>, da praia à Lua e Marte (gravidade menor!). Depois da fase 60 aparecem <b>túneis</b> (montanha alta demais para voar por cima), da 80 <b>rajadas de vento</b> que derrubam quem está no ar e da 120 <b>canhões de rojão</b> que atiram em quem pula ou voa. A fase 500 é impossível... ou não?</li>
+        <li><b>Extras:</b> a <b>mola</b> libera o botão PULAR, o <b>foguete</b> libera o TURBO e <b>foguete + asas</b> fazem o carro VOAR por alguns segundos.</li>
+        <li>No <b>mapa</b>, cada fase vale até <b>3 estrelas</b>: chegar, pegar 60% das moedas e chegar com o carro 60% inteiro.</li>
+      </ul>
+      <button class="btn big primary" id="helpClose">Bora!</button>
+    </div>
+  </section>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="js/planck.min.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/terrain.js"></script>
+  <script src="js/sim.js"></script>
+  <script src="js/pixel.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/save.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
